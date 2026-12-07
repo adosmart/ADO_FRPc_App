@@ -1,0 +1,46 @@
+name: Test and build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m compileall -q ado_smart_connect
+      - run: node --check ado_smart_connect/web/app.js
+      - name: Download and verify official test binaries
+        shell: bash
+        run: |
+          mkdir -p /tmp/ado-frp
+          cd /tmp/ado-frp
+          curl -fL --retry 3 https://github.com/fatedier/frp/releases/download/v0.72.0/frp_0.72.0_linux_amd64.tar.gz -o frp_0.72.0_linux_amd64.tar.gz
+          echo "daf719b32ca2778770bb92955e231a07414d754378b9af328aa2642862479804  frp_0.72.0_linux_amd64.tar.gz" | sha256sum -c -
+          tar -xzf frp_0.72.0_linux_amd64.tar.gz --strip-components=1
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out ca.pem -days 1 -subj "/CN=localhost" -addext "subjectAltName=DNS:localhost"
+      - name: Unit and real FRP integration tests
+        run: python -m unittest discover -s tests -v
+        env:
+          ADO_FRP_TEST_DIR: /tmp/ado-frp
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux/amd64, linux/arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: ado_smart_connect
+          platforms: ${{ matrix.platform }}
+          push: false
