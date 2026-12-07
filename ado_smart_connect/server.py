@@ -1,0 +1,331 @@
+"""Ingress-only configuration UI and supervised official FRPC process."""
+import base64
+import copy
+from collections import deque
+import hmac
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import ssl
+import subprocess
+import tempfile
+import threading
+import time
+from urllib.request import Request, urlopen
+from urllib.error import URLError
+
+from connect_config import VERSION, defaults, make_config, merge_secrets, public_config
+
+INGRESS_IP = '172.30.32.2'
+WEB = Path(__file__).parent / 'web'
+
+
+def atomic_json(path, value):
+    temporary = path.with_suffix('.new')
+    with temporary.open('w', encoding='utf-8') as stream:
+        json.dump(value, stream, ensure_ascii=False)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, path)
+
+
+class Manager:
+    def __init__(self, data=Path('/data'), binary='frpc', admin_port=7400):
+        self.data = Path(data)
+        self.data.mkdir(parents=True, exist_ok=True)
+        self.path = self.data / 'connect.json'
+        self.binary = binary
+        self.admin_port = admin_port
+        self.lock = threading.RLock()
+        self.stop_event = threading.Event()
+        self.thread = None
+        self.child = None
+        self.runtime = None
+        self.options = defaults()
+        self.logs = deque(maxlen=100)
+        self.problem = ''
+        self.next_start = 0
+        self.backoff = 1
+        self.admin_password = secrets.token_urlsafe(32)
+        self.csrf = secrets.token_urlsafe(32)
+        self.frp_version = 'unknown'
+        try:
+            result = subprocess.run([binary, '--version'], capture_output=True, text=True, timeout=10)
+            if result.returncode == 0:
+                self.frp_version = result.stdout.strip()[:80]
+        except (OSError, subprocess.SubprocessError):
+            self.problem = '无法启动 FRPC，请查看应用安装日志。'
+        source = self.path if self.path.exists() else self.data / 'options.json'
+        if source.exists():
+            try:
+                loaded = json.loads(source.read_text(encoding='utf-8'))
+                if isinstance(loaded, dict) and loaded.get('server_addr'):
+                    candidate_options = defaults()
+                    candidate_options.update(loaded)
+                    candidate_runtime = self.prepare(candidate_options)
+                    self.options = candidate_options
+                    self.runtime = candidate_runtime
+                    if source != self.path:
+                        atomic_json(self.path, self.options)
+            except (ValueError, OSError, subprocess.SubprocessError):
+                self.problem = '已有配置无法加载。请在界面重新填写并保存，原文件保留。'
+
+    def log(self, message):
+        self.logs.append(time.strftime('%H:%M:%S ') + message[:2000])
+
+    def prepare(self, options):
+        folder = Path(tempfile.mkdtemp(prefix='ado-frpc-'))
+        try:
+            ca_override = None
+            pem = options.get('tls_ca_pem', '')
+            if not isinstance(pem, str) or len(pem) > 100000:
+                raise ValueError('CA 证书格式错误。')
+            if pem.strip():
+                if 'PRIVATE KEY' in pem:
+                    raise ValueError('这里只需要 CA 公共证书，请勿粘贴私钥。')
+                try:
+                    ssl.create_default_context(cadata=pem)
+                except (ssl.SSLError, ValueError):
+                    raise ValueError('CA 证书必须是有效 PEM 格式。') from None
+                ca_override = str(folder / 'ca.pem')
+                Path(ca_override).write_text(pem, encoding='utf-8')
+            config = make_config(options, ca_override=ca_override)
+            config['webServer'] = dict(addr='127.0.0.1', port=self.admin_port,
+                                       user='ado', password=self.admin_password)
+            atomic_json(folder / 'frpc.json', config)
+            result = subprocess.run([self.binary, 'verify', '-c', str(folder / 'frpc.json')],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+            if result.returncode:
+                raise ValueError('FRPC 配置检查未通过，请检查证书、服务规则和参数。')
+            return folder
+        except BaseException:
+            shutil.rmtree(folder)
+            raise
+
+    def save(self, incoming):
+        with self.lock:
+            options = merge_secrets(incoming, self.options)
+            candidate = self.prepare(options)
+            try:
+                atomic_json(self.path, options)
+            except BaseException:
+                shutil.rmtree(candidate)
+                raise
+            # Persist first; a failed write must not disrupt the current tunnel.
+            self.stop_child()
+            old = self.runtime
+            self.options = options
+            self.runtime = candidate
+            self.problem = ''
+            self.next_start = 0
+            self.backoff = 1
+            if old:
+                shutil.rmtree(old, ignore_errors=True)
+            self.log('配置已保存，正在重新连接。')
+
+    def stop_child(self):
+        child = self.child
+        self.child = None
+        if child and child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=5)
+
+    def read_output(self, child, protected):
+        try:
+            for line in child.stdout:
+                for secret in protected:
+                    line = line.replace(secret, '[REDACTED]')
+                with self.lock:
+                    self.log(line.rstrip())
+        finally:
+            child.stdout.close()
+
+    def loop(self):
+        while not self.stop_event.wait(0.5):
+            with self.lock:
+                if not self.runtime:
+                    continue
+                if self.child and self.child.poll() is None:
+                    continue
+                if self.child:
+                    self.log('FRPC 进程已退出，正在重试。')
+                    self.child = None
+                    self.next_start = time.monotonic() + self.backoff
+                    self.backoff = min(self.backoff * 2, 30)
+                if time.monotonic() < self.next_start:
+                    continue
+                try:
+                    self.child = subprocess.Popen(
+                        [self.binary, '-c', str(self.runtime / 'frpc.json')],
+                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                        text=True, encoding='utf-8', errors='replace')
+                    protected = [self.options['token'], self.admin_password]
+                    protected += [s.get('http_password', '') for s in self.options['services']]
+                    protected = sorted(set(filter(None, protected)), key=len, reverse=True)
+                    threading.Thread(target=self.read_output, args=(self.child, protected),
+                                     daemon=True).start()
+                    self.log('FRPC 进程已启动，等待服务注册。')
+                except OSError:
+                    self.problem = '无法启动 FRPC。'
+                    self.next_start = time.monotonic() + 30
+
+    def start(self):
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.stop_event.set()
+        if self.thread:
+            self.thread.join(timeout=3)
+        with self.lock:
+            self.stop_child()
+            if self.runtime:
+                shutil.rmtree(self.runtime, ignore_errors=True)
+
+    def status(self):
+        with self.lock:
+            alive = self.child is not None and self.child.poll() is None
+            result = dict(app_version=VERSION, frp_version=self.frp_version,
+                          configured=self.runtime is not None, process_running=alive,
+                          problem=self.problem, proxies=[], logs=list(self.logs))
+            password = self.admin_password
+        if alive:
+            auth = base64.b64encode(('ado:' + password).encode()).decode()
+            request = Request(f'http://127.0.0.1:{self.admin_port}/api/status',
+                              headers={'Authorization': 'Basic ' + auth})
+            try:
+                with urlopen(request, timeout=2) as response:
+                    statuses = json.loads(response.read(100000))
+                # Do not pass through the FRPC config/admin API or raw error strings.
+                result['proxies'] = [
+                    {key: row.get(key, '') for key in ('name', 'status', 'local_addr', 'remote_addr')}
+                    for row in statuses.get('http', []) if isinstance(row, dict)]
+            except (URLError, OSError, ValueError, TypeError, AttributeError):
+                pass
+        return result
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = 'ADO'
+    protocol_version = 'HTTP/1.0'
+
+    def log_message(self, format, *args):
+        pass  # Never log ingress session paths or submitted credentials.
+
+    @property
+    def manager(self):
+        return self.server.manager
+
+    def send_bytes(self, status, content, mime='application/json; charset=utf-8'):
+        self.send_response(status)
+        self.send_header('Content-Type', mime)
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('Content-Security-Policy',
+                         "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                         "img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'")
+        self.send_header('Content-Length', str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def reply(self, status, obj):
+        self.send_bytes(status, json.dumps(obj, ensure_ascii=False).encode())
+
+    def allowed(self):
+        if self.client_address[0] != INGRESS_IP:
+            self.reply(403, {'error': 'Only Home Assistant Ingress is allowed.'})
+            return False
+        return True
+
+    def do_GET(self):
+        route = self.path.split('?', 1)[0]
+        if route == '/healthz':
+            # Liveness only, not a claim that the remote FRPS is connected.
+            healthy = bool(self.manager.thread and self.manager.thread.is_alive())
+            self.reply(200 if healthy else 503, {'healthy': healthy})
+            return
+        if not self.allowed():
+            return
+        if route == '/api/config':
+            with self.manager.lock:
+                self.reply(200, dict(config=public_config(self.manager.options),
+                                     csrf=self.manager.csrf))
+        elif route == '/api/status':
+            self.reply(200, self.manager.status())
+        elif route in ('/', '/index.html', '/app.js', '/style.css'):
+            name = 'index.html' if route == '/' else route.lstrip('/')
+            mime = {'index.html': 'text/html; charset=utf-8',
+                    'app.js': 'text/javascript; charset=utf-8',
+                    'style.css': 'text/css; charset=utf-8'}[name]
+            self.send_bytes(200, (WEB / name).read_bytes(), mime)
+        else:
+            self.reply(404, {'error': 'Not found'})
+
+    def do_POST(self):
+        if not self.allowed():
+            return
+        if self.path != '/api/config':
+            self.reply(404, {'error': 'Not found'})
+            return
+        token = self.headers.get('X-ADO-CSRF', '')
+        if not hmac.compare_digest(token, self.manager.csrf):
+            self.reply(403, {'error': '请刷新页面后重试。'})
+            return
+        if self.headers.get_content_type() != 'application/json':
+            self.reply(415, {'error': '需要 JSON 请求。'})
+            return
+        try:
+            length = int(self.headers.get('Content-Length', '0'))
+            if not 0 < length <= 200000:
+                self.reply(413, {'error': '配置过大或为空。'})
+                return
+            incoming = json.loads(self.rfile.read(length))
+            self.manager.save(incoming)
+            self.reply(200, {'ok': True})
+        except ValueError as error:
+            # Validation errors contain static field names, not submitted values.
+            message = str(error) if not isinstance(error, json.JSONDecodeError) else 'JSON 格式错误。'
+            self.reply(400, {'error': message})
+        except (OSError, subprocess.SubprocessError):
+            self.reply(500, {'error': '保存或配置检查失败，请查看应用日志。'})
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def get_request(self):
+        connection, address = super().get_request()
+        connection.settimeout(20)
+        return connection, address
+
+
+def main():
+    os.umask(0o077)
+    manager = Manager()
+    server = Server(('0.0.0.0', 8099), Handler)
+    server.manager = manager
+    manager.start()
+    stop = threading.Event()
+
+    def shutdown(signum, frame):
+        if not stop.is_set():
+            stop.set()
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, shutdown)
+    signal.signal(signal.SIGINT, shutdown)
+    print(f'ADO Smart Connect {VERSION}: open the Home Assistant web UI.', flush=True)
+    try:
+        server.serve_forever(poll_interval=0.5)
+    finally:
+        server.server_close()
+        manager.close()

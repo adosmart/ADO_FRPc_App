@@ -1,0 +1,108 @@
+import copy
+from pathlib import Path
+import sys
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).parents[1] / 'ado_smart_connect'))
+import connect_config as module
+
+
+class ConfigTests(unittest.TestCase):
+    def setUp(self):
+        self.o = dict(server_addr='frps.example.com', server_port=7000,
+                      customer_id='karr', token='secret',
+                      tls_server_name='frps.example.com', tls_ca_file='/ssl/ca.crt',
+                      services=[dict(id='ha', name='ha', enabled=True, local_host='homeassistant',
+                                     local_port=8123, domain='karr.example.com')])
+        self.file_patch = patch.object(module.os.path, 'isfile', return_value=True)
+        self.file_patch.start()
+        self.addCleanup(self.file_patch.stop)
+        self.real_patch = patch.object(module.os.path, 'realpath', side_effect=lambda x: x)
+        self.real_patch.start()
+        self.addCleanup(self.real_patch.stop)
+
+    def test_verified_tls_and_multi_service(self):
+        self.o['services'].append(dict(id='z2m', name='z2m', enabled=True, local_host='192.168.1.2',
+                                       local_port=8099, domain='karr-z2m.example.com',
+                                       http_user='ops', http_password='password'))
+        c = module.make_config(self.o)
+        self.assertTrue(c['transport']['tls']['enable'])
+        self.assertEqual(c['transport']['tls']['serverName'], 'frps.example.com')
+        self.assertEqual(len(c['proxies']), 2)
+        self.assertEqual(c['proxies'][1]['httpPassword'], 'password')
+
+    def test_duplicate_domain_rejected(self):
+        other = copy.deepcopy(self.o['services'][0])
+        other.update(id='other', name='extra', http_user='ops', http_password='password')
+        self.o['services'].append(other)
+        with self.assertRaises(ValueError):
+            module.make_config(self.o)
+
+    def test_unauthenticated_extra_service_rejected(self):
+        self.o['services'][0]['name'] = 'z2m'
+        with self.assertRaises(ValueError):
+            module.make_config(self.o)
+
+    def test_explicit_existing_service_auth_supported(self):
+        self.o['services'][0].update(name='nodered', auth_mode='service_login')
+        self.assertNotIn('httpPassword', module.make_config(self.o)['proxies'][0])
+
+    def test_invalid_ports_rejected(self):
+        for invalid in [0, 65536, True, '8123']:
+            self.o['services'][0]['local_port'] = invalid
+            with self.assertRaises(ValueError):
+                module.make_config(self.o)
+
+    def test_ca_outside_ssl_rejected(self):
+        self.o['tls_ca_file'] = '/data/ca.crt'
+        with self.assertRaises(ValueError):
+            module.make_config(self.o)
+
+    def test_ca_symlink_escape_rejected(self):
+        self.real_patch.stop()
+        with patch.object(module.os.path, 'realpath', return_value='/data/private'):
+            with self.assertRaises(ValueError):
+                module.make_config(self.o)
+
+    def test_disabled_service_not_forwarded(self):
+        self.o['services'].append(dict(id='other', enabled=False))
+        self.assertEqual(len(module.make_config(self.o)['proxies']), 1)
+
+    def test_no_enabled_service_rejected(self):
+        self.o['services'][0]['enabled'] = False
+        with self.assertRaises(ValueError):
+            module.make_config(self.o)
+
+    def test_host_cannot_contain_url_or_port(self):
+        for host in ['https://example.com', 'example.com:7000', 'example.com/path']:
+            self.o['server_addr'] = host
+            with self.assertRaises(ValueError):
+                module.make_config(self.o)
+
+    def test_public_response_does_not_contain_secrets(self):
+        self.o['services'][0]['http_password'] = 'hidden-password'
+        public = module.public_config(self.o)
+        self.assertEqual(public['token'], '')
+        self.assertTrue(public['token_saved'])
+        self.assertEqual(public['services'][0]['http_password'], '')
+        self.assertEqual(self.o['token'], 'secret')
+
+    def test_passwords_follow_id_after_reordering(self):
+        self.o['services'][0]['http_password'] = 'ha-secret'
+        self.o['services'].append(dict(id='z2m', name='z2m', http_password='z2m-secret'))
+        incoming = module.public_config(self.o)
+        incoming['services'].reverse()
+        merged = module.merge_secrets(incoming, self.o)
+        self.assertEqual(merged['token'], 'secret')
+        self.assertEqual(merged['services'][0]['http_password'], 'z2m-secret')
+        self.assertEqual(merged['services'][1]['http_password'], 'ha-secret')
+
+    def test_duplicate_ids_rejected(self):
+        self.o['services'].append(dict(id='ha', enabled=False))
+        with self.assertRaises(ValueError):
+            module.make_config(self.o)
+
+
+if __name__ == '__main__':
+    unittest.main()
