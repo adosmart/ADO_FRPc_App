@@ -10,12 +10,13 @@ from pathlib import Path
 import secrets
 import shutil
 import signal
+import socket
 import ssl
 import subprocess
 import tempfile
 import threading
 import time
-from urllib.request import Request, urlopen
+from urllib.request import Request, urlopen, build_opener, ProxyHandler
 from urllib.error import URLError
 
 from connect_config import VERSION, defaults, make_config, merge_secrets, public_config
@@ -32,14 +33,45 @@ def atomic_json(path, value):
         os.fsync(stream.fileno())
     os.replace(temporary, path)
 
+def free_loopback_port():
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        return sock.getsockname()[1]
+
+
+def ingress_port():
+    token = os.environ.get('SUPERVISOR_TOKEN')
+    if not token:
+        raise RuntimeError('Supervisor token is required for host-mode Ingress.')
+    request = Request('http://supervisor/addons/self/info',
+                      headers={'Authorization': 'Bearer ' + token})
+    with build_opener(ProxyHandler({})).open(request, timeout=15) as response:
+        data = json.load(response)
+    value = data.get('data', {}).get('ingress_port')
+    if data.get('result') != 'ok' or type(value) is not int or not 62000 <= value <= 65500:
+        raise RuntimeError('Supervisor did not allocate a valid Ingress port.')
+    return value
+
+
+def migrate_host_options(options):
+    result = copy.deepcopy(options)
+    if result.get('network_mode') == 'host':
+        return result
+    for service in result.get('services', []):
+        if isinstance(service, dict) and isinstance(service.get('local_host'), str) and service['local_host'].strip().lower() == 'homeassistant':
+            service['local_host'] = '127.0.0.1'
+    result['network_mode'] = 'host'
+    return result
+
 
 class Manager:
-    def __init__(self, data=Path('/data'), binary='frpc', admin_port=7400):
+    def __init__(self, data=Path('/data'), binary='frpc', admin_port=None):
         self.data = Path(data)
         self.data.mkdir(parents=True, exist_ok=True)
         self.path = self.data / 'connect.json'
         self.binary = binary
-        self.admin_port = admin_port
+        self.dynamic_admin_port = admin_port is None
+        self.admin_port = free_loopback_port() if admin_port is None else admin_port
         self.lock = threading.RLock()
         self.stop_event = threading.Event()
         self.thread = None
@@ -65,13 +97,17 @@ class Manager:
                 loaded = json.loads(source.read_text(encoding='utf-8'))
                 if isinstance(loaded, dict) and loaded.get('server_addr'):
                     candidate_options = defaults()
-                    candidate_options.update(loaded)
+                    candidate_options.update(migrate_host_options(loaded))
                     # 0.2.0 always verified the server: never silently downgrade it.
                     candidate_options['tls_verify'] = loaded.get('tls_verify', True)
                     candidate_runtime = self.prepare(candidate_options)
                     self.options = candidate_options
                     self.runtime = candidate_runtime
-                    if source != self.path:
+                    if loaded.get('network_mode') != 'host':
+                        backup = self.data / 'connect.pre-host.json'
+                        if not backup.exists():
+                            atomic_json(backup, loaded)
+                    if source != self.path or loaded.get('network_mode') != 'host':
                         atomic_json(self.path, self.options)
             except (ValueError, OSError, subprocess.SubprocessError):
                 self.problem = '已有配置无法加载。请在界面重新填写并保存，原文件保留。'
@@ -111,6 +147,7 @@ class Manager:
     def save(self, incoming):
         with self.lock:
             options = merge_secrets(incoming, self.options)
+            options['network_mode'] = 'host'
             candidate = self.prepare(options)
             try:
                 atomic_json(self.path, options)
@@ -165,6 +202,12 @@ class Manager:
                 if time.monotonic() < self.next_start:
                     continue
                 try:
+                    if self.dynamic_admin_port:
+                        self.admin_port = free_loopback_port()
+                        path = self.runtime / 'frpc.json'
+                        config = json.loads(path.read_text(encoding='utf-8'))
+                        config['webServer']['port'] = self.admin_port
+                        atomic_json(path, config)
                     self.child = subprocess.Popen(
                         [self.binary, '-c', str(self.runtime / 'frpc.json')],
                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -313,8 +356,9 @@ class Server(ThreadingHTTPServer):
 
 def main():
     os.umask(0o077)
+    port = ingress_port()
     manager = Manager()
-    server = Server(('0.0.0.0', 8099), Handler)
+    server = Server(('0.0.0.0', port), Handler)
     server.manager = manager
     manager.start()
     stop = threading.Event()
