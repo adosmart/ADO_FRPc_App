@@ -2,7 +2,7 @@
 
 ## 1. 解压上传包
 
-将 ado-ha-apps-0.2.0.zip 解压。打开其中的 ado-ha-apps 文件夹。
+将 ado-ha-apps-0.2.1.zip 解压。打开其中的 ado-ha-apps 文件夹。
 
 这个文件夹里面应该有：
 
@@ -48,13 +48,13 @@ tests/
 
 ## 3. 上传源码
 
-1. 空仓库页面点击 uploading an existing file（上传已有文件）。
+1.  uploading an existing file（上传已有文件）。
    如果已经有文件，则点击 Add file → Upload files。
 2. 在电脑上打开解压后的 ado-ha-apps 文件夹。
 3. 选中里面的全部文件和子文件夹，拖入 GitHub 上传区域。
    .github 文件夹也要上传，它负责自动测试和构建。
 4. 等待上传完成。
-5. Commit message 填 Initial ADO Smart Connect 0.2.0 。
+5. Commit message 填 Initial ADO Smart Connect 0.2.1 。
 6. 对于新空仓库，选择提交到默认分支，点击 Commit changes。
    如果公司分支保护要求 Pull Request，按公司流程提交并合并。
 7. 回到仓库主页，确认能直接看到 repository.yaml 和 ado_smart_connect 文件夹。
@@ -113,26 +113,23 @@ Actions 只验证，不把镜像发布到 GHCR；首次 HA 安装会在设备上
 | --- | --- |
 | FRPS 地址 | 香港服务器 IP 或连接域名，不带 https:// |
 | 服务器端口 | 当前配置是 7000 |
-| 客户编号 | 例如 karr |
+| 客户端标识 | 自行填写唯一标识 |
 | Token | 你的 FRPS 认证 Token |
-| TLS 服务器名称 | FRPS 证书中匹配的 DNS 名称 |
-| CA 证书 | 导入或粘贴签发 FRPS 证书的可信 CA 公共证书 |
+| 隧道 TLS 模式 | 新安装默认 TLS 加密，不要求手工填写 CA |
 
-CA 证书也可以放在 HA 的 /ssl/frps-ca.crt，并改用该路径。
-导入内容必须是 PEM 文本格式，不是 PFX 或 DER；不需要服务器私钥。
+“TLS 加密（不校验服务器证书）”与官方 FRP 默认行为一致。隧道仍加密，但不验证远端服务器身份。
+如果服务器已配置可信证书，可选择“TLS 加密并校验服务器证书”，填写对应 CA 和证书名称。
+已有 0.2.0 校验配置升级后会保留，不会自动关闭校验。
+Lucky Web 的 HTTPS 与 FRPC 到 FRPS 的 TLS 是两段独立连接。
 
-你的日志只确认 FRPS 强制 TLS，没有说明使用了哪张证书。
-因此不能随便拿 Lucky 网站证书代替 FRPS 的 CA，或用一张新生成的证书来凑数。
-如果不清楚，先完成安装并打开网页，再核对 Lucky 的 FRPS TLS 证书设置。
-
-默认 HA 规则：
+首次配置没有预填人名或域名。要转发 HA，可以手动填写：
 
 | 字段 | 填写内容 |
 | --- | --- |
 | 服务名称 | ha |
 | 本地地址 | homeassistant |
 | 本地 HTTP 端口 | 8123 |
-| 完整公网域名 | karr.hms.adosmart.online |
+| 完整公网域名 | 你在 Lucky 配置的实际 HA 域名，不带协议 |
 | 访问认证 | 服务自身已有登录认证 |
 | 启用服务 | 打开 |
 
@@ -144,8 +141,8 @@ Token 和服务访问密码保存后不回显，留空再次保存表示保留�
 
 ## 8. 配置 Lucky、DNS，再测试公网
 
-1. 将 karr.hms.adosmart.online 的 DNS 指向香港 VPS。
-   已有合适的 *.hms.adosmart.online 泛解析时，可沿用。
+1. 将 你的HA域名 的 DNS 指向香港 VPS。
+   已有合适的 你的泛域名 泛解析时，可沿用。
 2. Lucky 的 Web HTTPS 规则使用该域名和现有匹配的泛域名证书。
 3. 上游填写 http://127.0.0.1:7080 。
    这要求 Lucky Web 与 FRPS 在同一网络命名空间，否则应改成实际可达地址。
@@ -153,7 +150,7 @@ Token 和服务访问密码保存后不回显，留空再次保存表示保留�
 5. VPS 防火墙允许客户端访问 TCP 7000；浏览器走 TCP 443。
    7080 只供服务器内部使用，不需要为了这个方案开放公网。
 6. 应用“服务状态”看到 ha 为 running，表示代理已在 FRPS 注册。
-7. 用手机关闭 Wi-Fi，打开 https://karr.hms.adosmart.online 。
+7. 用手机关闭 Wi-Fi，打开 你配置的 HA 公网地址 。
 8. 检查 HA 登录、页面加载和实时更新都正常。
 
 如果 HA 报反向代理错误，检查 HA 日志，按实际看到的直接代理来源设置 use_x_forwarded_for / trusted_proxies。
@@ -163,7 +160,7 @@ Token 和服务访问密码保存后不回显，留空再次保存表示保留�
 
 1. 回到 ADO Smart Connect → 添加服务。
 2. 填写服务名称、本地地址、本地 HTTP 端口和完整公网域名。
-3. 例如 z2m → 实际可达的应用主机名或局域网 IP → 8099 → karr-z2m.hms.adosmart.online。
+3. 例如 z2m → 实际可达的应用主机名或局域网 IP → 8099 → 你的第二个服务域名。
 4. 默认新增规则关闭，填好后再启用。
 5. 没有独立登录认证的服务，使用“增加 HTTP 用户名 / 密码”。
 6. 点击 保存并重新连接。
@@ -174,11 +171,16 @@ Token 和服务访问密码保存后不回显，留空再次保存表示保留�
 Ingress 专用应用通常不能只靠一个端口直接访问，也不能把 HA Ingress 当成公开免认证接口。
 本版本最多 50 条规则；只支持 HTTP 上游。Scrypted 的本地 HTTPS 10443、MQTT、SSH、RTSP 暂不直接支持。
 
-## 10. 以后怎样更新
+## 10. 主题和以后更新
+
+网页右上角可选白色、黑色、自动。自动模式优先跟随 HA 的深浅色切换，无法读取时跟随设备系统。
+已经保存的服务器与服务数据不因本次移除默认示例而被清空。
+本次升级不要卸载应用。上传 0.2.1 更新文件后，等 Actions 通过，在 HA 检查更新并点击更新即可。
+
 
 更新界面：
 1. 修改相应源码。
-2. 将 ado_smart_connect/config.yaml 的 version 增加，例如 0.2.1。
+2. 将 ado_smart_connect/config.yaml 的 version 增加，例如 0.2.2。
 3. 同步 connect_config.py 的 VERSION、Dockerfile 的 io.hass.version 和 CHANGELOG.md。
 4. 上传/提交到同一个仓库，等待 Actions 全部绿色。
 5. 客户在 HA 应用商店检查更新，打开应用并点击 更新。
@@ -198,7 +200,7 @@ Ingress 专用应用通常不能只靠一个端口直接访问，也不能把 HA
 ## 11. 现场商用前
 
 办公室先验证 HA OS / HA Green 安装、自启动、看门狗、断网恢复、HA WebSocket、更新和备份恢复。
-原生共享 Token + 客户编号并不隔离客户。正式多客户使用必须由服务器限制每个身份可注册的域名。
+原生共享 Token + 客户端标识并不隔离客户。正式多客户使用必须由服务器限制每个身份可注册的域名。
 UI 不能替代服务端授权。
 
 参考：

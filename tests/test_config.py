@@ -11,10 +11,10 @@ import connect_config as module
 class ConfigTests(unittest.TestCase):
     def setUp(self):
         self.o = dict(server_addr='frps.example.com', server_port=7000,
-                      customer_id='karr', token='secret',
+                      customer_id='site01', token='secret',
                       tls_server_name='frps.example.com', tls_ca_file='/ssl/ca.crt',
                       services=[dict(id='ha', name='ha', enabled=True, local_host='homeassistant',
-                                     local_port=8123, domain='karr.example.com')])
+                                     local_port=8123, domain='site01.example.com')])
         self.file_patch = patch.object(module.os.path, 'isfile', return_value=True)
         self.file_patch.start()
         self.addCleanup(self.file_patch.stop)
@@ -24,7 +24,7 @@ class ConfigTests(unittest.TestCase):
 
     def test_verified_tls_and_multi_service(self):
         self.o['services'].append(dict(id='z2m', name='z2m', enabled=True, local_host='192.168.1.2',
-                                       local_port=8099, domain='karr-z2m.example.com',
+                                       local_port=8099, domain='site01-z2m.example.com',
                                        http_user='ops', http_password='password'))
         c = module.make_config(self.o)
         self.assertTrue(c['transport']['tls']['enable'])
@@ -97,6 +97,31 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(merged['token'], 'secret')
         self.assertEqual(merged['services'][0]['http_password'], 'z2m-secret')
         self.assertEqual(merged['services'][1]['http_password'], 'ha-secret')
+
+    def test_new_defaults_have_no_sample_names_domains_or_ports(self):
+        d = module.defaults()
+        self.assertEqual(d['server_addr'], '')
+        self.assertEqual(d['customer_id'], '')
+        self.assertFalse(d['tls_verify'])
+        for key in ('name', 'domain', 'local_host'):
+            self.assertEqual(d['services'][0][key], '')
+        self.assertIsNone(d['services'][0]['local_port'])
+
+    def test_encrypted_mode_needs_no_ca_or_server_name(self):
+        self.o.update(tls_verify=False, tls_ca_file='', tls_server_name='')
+        c = module.make_config(self.o)
+        self.assertEqual(c['transport']['tls'], {'enable': True})
+
+    def test_invalid_tls_mode_rejected(self):
+        self.o['tls_verify'] = 'false'
+        with self.assertRaises(ValueError):
+            module.make_config(self.o)
+
+    def test_missing_tls_mode_preserves_existing_verification(self):
+        previous = dict(self.o, tls_verify=True)
+        incoming = module.public_config(previous)
+        del incoming['tls_verify']
+        self.assertTrue(module.merge_secrets(incoming, previous)['tls_verify'])
 
     def test_duplicate_ids_rejected(self):
         self.o['services'].append(dict(id='ha', enabled=False))

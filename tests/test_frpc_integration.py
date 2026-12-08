@@ -28,7 +28,7 @@ def free_port():
 
 class Backend(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = b'ado-forwarding-ok'
+        body = getattr(self.server, 'payload', b'ado-forwarding-ok')
         self.send_response(200)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
@@ -51,6 +51,11 @@ class FrpcIntegration(unittest.TestCase):
             threading.Thread(target=backend.serve_forever, daemon=True).start()
             self.addCleanup(backend.server_close)
             self.addCleanup(backend.shutdown)
+            second_backend = ThreadingHTTPServer(('127.0.0.1', 0), Backend)
+            second_backend.payload = b'ado-second-port-ok'
+            threading.Thread(target=second_backend.serve_forever, daemon=True).start()
+            self.addCleanup(second_backend.server_close)
+            self.addCleanup(second_backend.shutdown)
             server_config = dict(bindAddr='127.0.0.1', bindPort=server_port,
                                  vhostHTTPPort=vhost_port,
                                  auth=dict(method='token', token='integration-secret'),
@@ -67,13 +72,13 @@ class FrpcIntegration(unittest.TestCase):
             manager.start()
             self.addCleanup(manager.close)
             options = defaults()
-            options.update(server_addr='127.0.0.1', server_port=server_port,
+            options.update(customer_id='site01', tls_verify=True, server_addr='127.0.0.1', server_port=server_port,
                            tls_server_name='localhost', token='integration-secret',
                            tls_ca_pem=(directory / 'ca.pem').read_text())
-            options['services'][0].update(local_host='127.0.0.1',
+            options['services'][0].update(name='ha', auth_mode='service_login', local_host='127.0.0.1',
                                           local_port=backend.server_port, domain='ha.example.test')
             options['services'].append(dict(id='other', name='other', enabled=True,
-                local_host='127.0.0.1', local_port=backend.server_port,
+                local_host='127.0.0.1', local_port=second_backend.server_port,
                 domain='other.example.test', auth_mode='basic',
                 http_user='ops', http_password='integration-password'))
             manager.save(options)
@@ -98,7 +103,7 @@ class FrpcIntegration(unittest.TestCase):
             import base64
             other.add_header('Authorization', 'Basic ' + base64.b64encode(b'ops:integration-password').decode())
             with urlopen(other, timeout=5) as response:
-                self.assertEqual(response.read(), b'ado-forwarding-ok')
+                self.assertEqual(response.read(), b'ado-second-port-ok')
             # Wrong hostname must fail despite TLS encryption being enabled.
             wrong = copy.deepcopy(options)
             wrong['tls_server_name'] = 'wrong.example.test'
@@ -113,12 +118,62 @@ class FrpcIntegration(unittest.TestCase):
                 manager.child.wait(timeout=5)
             wait_online()
             manager.close()
+            # Legacy 0.2.0 settings had no TLS flag and must remain verified.
+            legacy_path = temporary / 'data' / 'connect.json'
+            legacy = json.loads(legacy_path.read_text())
+            legacy.pop('tls_verify')
+            legacy_path.write_text(json.dumps(legacy))
             restored = Manager(temporary / 'data', binary=str(frpc), admin_port=free_port())
             self.addCleanup(restored.close)
+            self.assertTrue(restored.options['tls_verify'])
+            self.assertEqual(restored.options['customer_id'], 'site01')
             self.assertEqual(restored.options['token'], 'integration-secret')
             self.assertEqual(len(restored.options['services']), 2)
             self.assertIsNotNone(restored.runtime)
             self.assertNotIn('integration-secret', '\n'.join(restored.logs))
+
+
+    def test_tls_with_generated_server_certificate_and_no_client_ca(self):
+        directory = Path(TEST_DIR)
+        suffix = '.exe' if os.name == 'nt' else ''
+        with tempfile.TemporaryDirectory() as temporary:
+            temporary = Path(temporary)
+            server_port, vhost_port = free_port(), free_port()
+            backend = ThreadingHTTPServer(('127.0.0.1', 0), Backend)
+            threading.Thread(target=backend.serve_forever, daemon=True).start()
+            self.addCleanup(backend.server_close)
+            self.addCleanup(backend.shutdown)
+            config = dict(bindAddr='127.0.0.1', bindPort=server_port, vhostHTTPPort=vhost_port,
+                          auth=dict(method='token', token='test-generated-cert'),
+                          transport=dict(tls=dict(force=True)))
+            config_path = temporary / 'frps.json'
+            config_path.write_text(json.dumps(config))
+            host = subprocess.Popen([str(directory / ('frps' + suffix)), '-c', str(config_path)],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.addCleanup(lambda: host.wait(timeout=5))
+            self.addCleanup(host.terminate)
+            manager = Manager(temporary / 'data', binary=str(directory / ('frpc' + suffix)),
+                              admin_port=free_port())
+            manager.start()
+            self.addCleanup(manager.close)
+            options = defaults()
+            options.update(customer_id='client01', server_addr='127.0.0.1',
+                           server_port=server_port, token='test-generated-cert', tls_verify=False)
+            options['services'][0].update(name='web', local_host='127.0.0.1',
+                local_port=backend.server_port, domain='web.example.test', auth_mode='service_login')
+            manager.save(options)
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                if any(p['status'] == 'running' for p in manager.status()['proxies']):
+                    break
+                time.sleep(0.3)
+            else:
+                self.fail('Encrypted-only TLS did not register: ' + str(manager.status()))
+            request = Request(f'http://127.0.0.1:{vhost_port}/', headers={'Host': 'web.example.test'})
+            with urlopen(request, timeout=5) as response:
+                self.assertEqual(response.read(), b'ado-forwarding-ok')
+            generated = json.loads((manager.runtime / 'frpc.json').read_text())
+            self.assertEqual(generated['transport']['tls'], {'enable': True})
 
 
 if __name__ == '__main__':

@@ -5,6 +5,39 @@ zh: {subtitle:'一个连接，管理多个现场服务',title:'连接你的客�
 en: {subtitle:'One connection. Multiple services.',title:'Connect your customer site',intro:'Official FRPC · Multiple ports · Custom domains · Managed in HA',refresh:'Refresh',serverTitle:'Server connection',serverNote:'Enter the FRPS endpoint. Port 7000 accepts client connections.',server:'FRPS server address',serverHint:'IP or hostname only; no https://',port:'Server port',customer:'Customer ID',token:'Authentication token',tlsTitle:'TLS identity verification (required)',tlsNote:'Use the trusted CA and name for the FRPS certificate. This may differ from the Lucky website certificate.',tlsName:'TLS certificate server name',caPath:'CA file path (ignored when PEM is provided)',caPem:'Trusted CA public certificate (PEM)',importCa:'Or import a .crt / .pem certificate',caHint:'Public certificate only. Never upload a private key. Pasted PEM takes priority and is stored privately.',services:'Service forwarding',servicesNote:'Each rule maps a local HTTP service to a public HTTPS domain.',add:'+ Add service',httpOnly:'HTTP backends only. Local HTTPS, MQTT, SSH and RTSP need a different proxy setup.',saved:'Configuration synchronized',unsaved:'Unsaved changes',save:'Save and reconnect',saving:'Saving…',statusTitle:'Service status',statusNote:'Registration does not verify the local service or public certificate. Test each domain.',logs:'Recent logs',footer:'Configuration is included in HA backups. App and FRPC updates are delivered through the app store.',tenant:'Customer IDs are names only. Domain authorization must be enforced by FRPS.',enabled:'Enable service',remove:'Delete',name:'Service name',localHost:'Local IP / hostname',localPort:'Local HTTP port',domain:'Full public domain',auth:'Access authentication',basic:'Add HTTP username / password',serviceLogin:'Service already requires login',user:'Access username',password:'Access password',authNote:'Choose service login only after confirming the service already requires authentication.',keep:'Saved; leave blank to keep',firstSecret:'Required for initial setup',confirmDelete:'Delete this service? Takes effect after saving.',notConfigured:'Awaiting configuration',running:'Process running; awaiting registration',online:'Service(s) registered',offline:'Reconnecting',empty:'No registration status yet. Save configuration to connect.',success:'Saved. Reconnecting…',failed:'Operation failed. Check HA application logs.',badCert:'Certificate file is too large (100 KB maximum).',count:'enabled rules',refreshFailed:'Cannot load status. Refresh the HA page.'},
 zhHant: {subtitle:'一個連線，管理多個現場服務',title:'連接你的客戶現場',intro:'官方 FRPC 核心 · 多連接埠 · 獨立網域 · 透過 HA 安全管理',refresh:'重新整理狀態',serverTitle:'伺服器連線',serverNote:'填寫香港 FRPS 的連線資料。7000 是用戶端連接埠。',server:'FRPS 伺服器位址',serverHint:'只填 IP 或網域，不帶 https://',port:'伺服器連接埠',customer:'客戶編號',token:'認證 Token',tlsTitle:'TLS 身分驗證（首次連線必須設定）',tlsNote:'需要 FRPS 憑證對應的可信 CA 和名稱。Lucky 網站的 HTTPS 憑證不一定就是 FRPS 憑證。',tlsName:'憑證伺服器名稱',caPath:'CA 檔案路徑（貼上憑證時可忽略）',caPem:'貼上可信 CA 公開憑證（PEM 格式）',importCa:'或匯入 .crt / .pem 憑證',caHint:'只需要公開憑證，請勿上傳私密金鑰。貼上內容優先於檔案路徑，儲存在應用程式私有資料中。',services:'服務轉發清單',servicesNote:'每條規則對應一個本地 HTTP 服務和一個公開 HTTPS 網域。',add:'＋ 新增服務',httpOnly:'本版本轉發 HTTP 上游。本地 HTTPS、MQTT、SSH、RTSP 需要其他代理方案。',saved:'設定已同步',unsaved:'有尚未儲存的修改',save:'儲存並重新連線',saving:'正在儲存…',statusTitle:'服務狀態',statusNote:'註冊成功不代表本地服務或公開憑證正常，仍需開啟網域測試。',logs:'最近執行記錄',footer:'設定隨 HA 備份儲存。應用程式與 FRPC 核心透過應用程式商店更新。',tenant:'客戶編號只是名稱。多客戶網域授權必須在 FRPS 伺服器設定。',enabled:'啟用服務',remove:'刪除',name:'服務名稱',localHost:'本地 IP / 主機名稱',localPort:'本地 HTTP 連接埠',domain:'完整公開網域',auth:'存取驗證',basic:'增加 HTTP 使用者名稱 / 密碼',serviceLogin:'服務本身已有登入驗證',user:'存取使用者名稱',password:'存取密碼',authNote:'只有確認服務本身已啟用登入驗證時，才選擇此選項。',keep:'已儲存，留空保留原值',firstSecret:'首次設定請填寫',confirmDelete:'刪除此服務？儲存後才會生效。',notConfigured:'等待首次設定',running:'程序執行中，等待服務註冊',online:'服務已註冊',offline:'正在重新連線',empty:'暫無服務註冊狀態。儲存設定後自動連線。',success:'設定已儲存，正在重新連線。',failed:'操作失敗，請檢查 HA 應用程式記錄。',badCert:'憑證檔案過大，最多 100 KB。',count:'條已啟用規則',refreshFailed:'狀態讀取失敗，請重新整理 HA 頁面。'}
 };
+
+Object.assign(text.zh, {
+  title:'FRPC 远程访问', serverNote:'连接远端 VPS 的 FRPS，可添加多条本地 HTTP 端口转发。',
+  customer:'客户端标识', tlsTitle:'FRPC → FRPS 隧道加密',
+  tlsNote:'这是 FRPC 到 FRPS 的证书校验，与浏览器到 Lucky Web 的 HTTPS 证书是两段独立连接。',
+  themeAuto:'自动', themeLight:'白色', themeDark:'黑色', tlsMode:'隧道 TLS 模式',
+  tlsEncrypted:'TLS 加密（不校验服务器证书）', tlsVerified:'TLS 加密并校验服务器证书',
+  tlsStandardNote:'保持 TLS 加密，无需填写 CA；此模式不验证远端服务器身份。',
+  statusNote:'注册成功不代表本地服务或公网 HTTPS 正常，请另行测试。',
+  tenant:'客户端标识只是名称。多客户域名授权必须在 FRPS 服务端配置。'
+});
+Object.assign(text.zhHant, {
+  title:'FRPC 遠端存取', serverNote:'連接遠端 VPS 的 FRPS，可新增多條本地 HTTP 連接埠轉發。',
+  customer:'用戶端識別碼', tlsTitle:'FRPC → FRPS 通道加密',
+  tlsNote:'這是 FRPC 到 FRPS 的憑證驗證，與瀏覽器到 Lucky Web 的 HTTPS 是兩段獨立連線。',
+  themeAuto:'自動', themeLight:'白色', themeDark:'黑色', tlsMode:'通道 TLS 模式',
+  tlsEncrypted:'TLS 加密（不驗證伺服器憑證）', tlsVerified:'TLS 加密並驗證伺服器憑證',
+  tlsStandardNote:'保持 TLS 加密，無需填寫 CA；此模式不驗證遠端伺服器身分。',
+  statusNote:'註冊成功不代表本地服務或公開 HTTPS 正常，請另行測試。',
+  tenant:'用戶端識別碼只是名稱。多客戶網域授權必須在 FRPS 伺服器設定。'
+});
+Object.assign(text.en, {
+  title:'FRPC remote access', serverNote:'Connect to FRPS on your remote VPS and forward multiple local HTTP ports.',
+  customer:'Client identifier', tlsTitle:'FRPC → FRPS tunnel encryption',
+  tlsNote:'This verifies the FRPC-to-FRPS tunnel. Browser-to-Lucky HTTPS is a separate connection.',
+  themeAuto:'Auto', themeLight:'Light', themeDark:'Dark', tlsMode:'Tunnel TLS mode',
+  tlsEncrypted:'TLS encryption (no server certificate verification)',
+  tlsVerified:'TLS encryption and server certificate verification',
+  tlsStandardNote:'TLS remains enabled. No CA is required, but the remote server identity is not verified.',
+  statusNote:'Registration does not verify the local service or public HTTPS. Test them separately.',
+  tenant:'Client identifiers are names only. Domain authorization must be enforced by FRPS.'
+});
+
 let language = 'zh';
 try { language = localStorage.getItem('ado-language') || 'zh'; } catch {}
 if (!text[language]) language = 'zh';
@@ -32,24 +65,23 @@ function card(service) {
   auth.value=service.auth_mode || (service.name==='ha'?'service_login':'basic'); authLabel.append(auth); grid.append(authLabel);
   const authGrid=node('div','auth-grid'); const user=field(authGrid,'user',service.http_user), password=field(authGrid,'password',service.http_password,'password');
   password.placeholder=t(service.password_saved?'keep':'firstSecret'); article.append(authGrid,node('p','auth-note',t('authNote')));
-  const url=node('a','url'); url.target='_blank'; url.rel='noopener noreferrer'; article.append(url);
   function update() {
     authGrid.hidden=auth.value!=='basic';
     for(const input of [name,host,port,domain]) input.required=enabled.checked;
     user.required=enabled.checked&&auth.value==='basic';
     password.required=enabled.checked&&auth.value==='basic'&&!service.password_saved;
-    if (/^[a-z0-9.-]+\.[a-z0-9-]+$/i.test(domain.value)) { url.href='https://'+domain.value; url.textContent='https://'+domain.value; }
-    else { url.removeAttribute('href'); url.textContent='—'; }
+
   }
   article.addEventListener('input',()=>{update();markDirty();});
-  const item={article,read:()=>({id:service.id || service.name,name:name.value.trim(),enabled:enabled.checked,local_host:host.value.trim(),local_port:Number(port.value),domain:domain.value.trim(),auth_mode:auth.value,http_user:user.value,http_password:password.value,password_saved:!!service.password_saved})};
+  const item={article,read:()=>({id:service.id || service.name,name:name.value.trim(),enabled:enabled.checked,local_host:host.value.trim(),local_port:port.value===''?null:Number(port.value),domain:domain.value.trim(),auth_mode:auth.value,http_user:user.value,http_password:password.value,password_saved:!!service.password_saved})};
   remove.addEventListener('click',()=>{if(confirm(t('confirmDelete'))) { cards=cards.filter(x=>x!==item); article.remove();markDirty(); }});
   update();cards.push(item);$('services').append(article);
 }
 const keys=['server_addr','server_port','customer_id','token','tls_server_name','tls_ca_file','tls_ca_pem'];
-function collect() { const result={}; for(const key of keys) result[key]=$(key).value; result.server_port=Number(result.server_port); result.services=cards.map(x=>x.read()); return result; }
+function collect() { const result={}; for(const key of keys) result[key]=$(key).value; result.server_port=Number(result.server_port); result.tls_verify=$('tls_mode').value==='verified'; result.services=cards.map(x=>x.read()); return result; }
 function render(config) {
   loading=true; current=config; for(const key of keys) $(key).value=config[key] ?? '';
+  $('tls_mode').value=config.tls_verify===false?'encrypted':'verified'; updateTls();
   $('token').placeholder=t(config.token_saved?'keep':'firstSecret'); $('token').required=!config.token_saved; $('token_hint').textContent=t(config.token_saved?'keep':'firstSecret');
   cards=[]; $('services').replaceChildren(); for(const service of config.services || []) card(service);
   loading=false; $('save').disabled=false; $('dirty').textContent=t(dirty?'unsaved':'saved');
@@ -79,11 +111,46 @@ function translate() {
   if(current) { const config=collect();config.token_saved=current.token_saved;render(config); }
   if(lastStatus) displayStatus(lastStatus);
 }
+function updateTls() {
+  const verify=$('tls_mode').value==='verified';
+  $('tls-verify-fields').hidden=!verify;
+  $('tls-standard-note').hidden=verify;
+  $('tls_server_name').required=verify;
+}
+$('tls_mode').addEventListener('change',()=>{updateTls();markDirty();});
+let themeMode='auto';
+try {themeMode=localStorage.getItem('ado-theme') || 'auto';} catch {}
+if(!['auto','light','dark'].includes(themeMode))themeMode='auto';
+const mediaTheme=matchMedia('(prefers-color-scheme: dark)');
+function detectAutoTheme() {
+  // Same-origin HA Ingress can read HA's selected light/dark mode.
+  // Standalone or cross-origin views fall back to the device preference.
+  try {
+    const ha=window.parent!==window?window.parent.document.querySelector('home-assistant'):null;
+    const dark=ha?.hass?.themes?.darkMode;
+    if(typeof dark==='boolean') return dark?'dark':'light';
+  } catch {}
+  return mediaTheme.matches?'dark':'light';
+}
+function applyTheme() {
+  const effective=themeMode==='auto'?detectAutoTheme():themeMode;
+  if(document.documentElement.dataset.theme!==effective)document.documentElement.dataset.theme=effective;
+  document.documentElement.dataset.themeMode=themeMode;
+  $('theme').value=themeMode;
+}
+$('theme').addEventListener('change',()=>{
+  themeMode=$('theme').value;
+  try{localStorage.setItem('ado-theme',themeMode);}catch{}
+  applyTheme();
+});
+mediaTheme.addEventListener('change',applyTheme);
+document.addEventListener('visibilitychange',applyTheme);
+setInterval(()=>{if(themeMode==='auto'&&!document.hidden)applyTheme();},1000);
+applyTheme();
 $('language').addEventListener('change',()=>{language=$('language').value;try{localStorage.setItem('ado-language',language);}catch{}translate();});
 $('config-form').addEventListener('input',markDirty);
 $('add').addEventListener('click',()=>{
-  const customer=$('customer_id').value.trim() || 'customer', number=cards.length+1, name='web'+number;
-  card({id:globalThis.crypto?.randomUUID?.() || Date.now()+'-'+Math.random(),name,enabled:false,local_host:'',local_port:80,domain:customer+'-'+name+'.hms.adosmart.online',auth_mode:'basic'});
+  card({id:globalThis.crypto?.randomUUID?.() || Date.now()+'-'+Math.random(),name:'',enabled:false,local_host:'',local_port:null,domain:'',auth_mode:'basic'});
   markDirty();cards[cards.length-1].article.querySelector('input[type=text]').focus();
 });
 $('ca-upload').addEventListener('change',async()=>{

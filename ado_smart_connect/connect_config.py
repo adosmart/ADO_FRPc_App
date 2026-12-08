@@ -3,15 +3,15 @@ import copy
 import os
 import re
 
-VERSION = '0.2.0'
+VERSION = '0.2.1'
 
 
 def defaults():
-    return dict(server_addr='', server_port=7000, customer_id='karr', token='',
-                tls_server_name='', tls_ca_file='/ssl/frps-ca.crt', tls_ca_pem='',
-                services=[dict(id='ha', name='ha', enabled=True, local_host='homeassistant',
-                               local_port=8123, domain='karr.hms.adosmart.online',
-                               auth_mode='service_login', http_user='', http_password='')])
+    return dict(server_addr='', server_port=7000, customer_id='', token='',
+                tls_verify=False, tls_server_name='', tls_ca_file='', tls_ca_pem='',
+                services=[dict(id='service-1', name='', enabled=True, local_host='',
+                               local_port=None, domain='',
+                               auth_mode='basic', http_user='', http_password='')])
 
 
 def required(value, label):
@@ -43,23 +43,28 @@ def host(value, label):
 def make_config(o, ca_override=None):
     if not isinstance(o, dict):
         raise ValueError('配置格式错误。')
-    customer = required(o.get('customer_id'), '客户编号')
+    customer = required(o.get('customer_id'), '客户端标识')
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,39}', customer):
-        raise ValueError('客户编号使用小写字母、数字或连字符，最长 40 字符。')
-    if ca_override:
-        ca = ca_override
-    else:
-        ca = required(o.get('tls_ca_file'), 'CA 文件路径')
-        normalized = os.path.realpath(ca).replace('\\', '/')
-        if not normalized.startswith('/ssl/') or not os.path.isfile(ca):
-            raise ValueError('请粘贴可信 CA 证书，或指定 /ssl 内已存在的 CA 文件。')
+        raise ValueError('客户端标识使用小写字母、数字或连字符，最长 40 字符。')
+    verify = o.get('tls_verify', True)
+    if type(verify) is not bool:
+        raise ValueError('TLS 证书校验选项格式错误。')
+    tls = {'enable': True}
+    if verify:
+        if ca_override:
+            ca = ca_override
+        else:
+            ca = required(o.get('tls_ca_file'), 'CA 文件路径')
+            normalized = os.path.realpath(ca).replace('\\', '/')
+            if not normalized.startswith('/ssl/') or not os.path.isfile(ca):
+                raise ValueError('请粘贴可信 CA 证书，或指定 /ssl 内已存在的 CA 文件。')
+        tls.update(trustedCaFile=ca, serverName=host(o.get('tls_server_name'), 'TLS 服务器名称'))
     config = {
         'serverAddr': host(o.get('server_addr'), 'FRPS 地址'),
         'serverPort': port(o.get('server_port')),
         'user': customer, 'loginFailExit': False,
         'auth': {'method': 'token', 'token': required(o.get('token'), 'Token')},
-        'transport': {'tls': {'enable': True, 'trustedCaFile': ca,
-                              'serverName': host(o.get('tls_server_name'), 'TLS 服务器名称')}},
+        'transport': {'tls': tls},
         'log': {'to': 'console', 'level': 'warn', 'disablePrintColor': True},
         'proxies': [],
     }
@@ -112,6 +117,8 @@ def merge_secrets(incoming, previous):
     for key in ('server_addr', 'customer_id', 'token', 'tls_server_name', 'tls_ca_file', 'tls_ca_pem'):
         if not isinstance(merged.get(key, ''), str):
             raise ValueError('文字字段的格式错误。')
+    if 'tls_verify' not in merged:
+        merged['tls_verify'] = previous.get('tls_verify', True)
     if not merged.get('token'):
         merged['token'] = previous.get('token', '')
     old = {s.get('id', s.get('name')): s for s in previous.get('services', [])}

@@ -66,6 +66,8 @@ class Manager:
                 if isinstance(loaded, dict) and loaded.get('server_addr'):
                     candidate_options = defaults()
                     candidate_options.update(loaded)
+                    # 0.2.0 always verified the server: never silently downgrade it.
+                    candidate_options['tls_verify'] = loaded.get('tls_verify', True)
                     candidate_runtime = self.prepare(candidate_options)
                     self.options = candidate_options
                     self.runtime = candidate_runtime
@@ -84,9 +86,9 @@ class Manager:
             pem = options.get('tls_ca_pem', '')
             if not isinstance(pem, str) or len(pem) > 100000:
                 raise ValueError('CA 证书格式错误。')
-            if pem.strip():
-                if 'PRIVATE KEY' in pem:
-                    raise ValueError('这里只需要 CA 公共证书，请勿粘贴私钥。')
+            if 'PRIVATE KEY' in pem:
+                raise ValueError('这里只需要 CA 公共证书，请勿粘贴私钥。')
+            if options.get('tls_verify', True) and pem.strip():
                 try:
                     ssl.create_default_context(cadata=pem)
                 except (ssl.SSLError, ValueError):
