@@ -20,3 +20,5 @@ map:
 options: {}
 schema: {}
 url: https://github.com/adosmart/ADO_FRPc_App
+
+image: ghcr.io/adosmart/ado-smart-connect
