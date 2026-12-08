@@ -3,7 +3,7 @@ import copy
 import os
 import re
 
-VERSION = '1.0.0'
+VERSION = '1.0.1'
 
 
 def defaults():
@@ -14,29 +14,41 @@ def defaults():
                                auth_mode='basic', http_user='', http_password='')])
 
 
+class ValidationError(ValueError):
+    def __init__(self, code, field='', service_index=None):
+        super().__init__(code)
+        self.code, self.field, self.service_index = code, field, service_index
+
+
+LABEL_FIELDS = {'客户端标识': 'customer_id', 'CA 文件路径': 'tls_ca_file',
+                'TLS 服务器名称': 'tls_server_name', 'FRPS 地址': 'server_addr',
+                'Token': 'token', '服务名称': 'name', '服务域名': 'domain',
+                '本地地址': 'local_host', '访问用户名': 'http_user', '访问密码': 'http_password'}
+
+
 def required(value, label):
-    if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 for c in value):
-        raise ValueError(f'{label}不能为空，且不能包含控制字符。')
+    if not isinstance(value, str) or not value.strip() or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValidationError('required', LABEL_FIELDS.get(label, ''))
     return value
 
 
-def port(value):
+def port(value, field='server_port'):
     if type(value) is not int or not 1 <= value <= 65535:
-        raise ValueError('端口必须是 1–65535 的整数。')
+        raise ValidationError('port', field)
     return value
 
 
 def host(value, label):
     value = required(value, label)
+    field = LABEL_FIELDS.get(label, '')
     if len(value) > 253 or re.search(r'[\s/@?#]', value) or '://' in value:
-        raise ValueError(f'{label}只填写 IP 或主机名，不带协议、路径。')
-    # A colon is allowed only in an IPv6 literal.
+        raise ValidationError('host', field)
     if ':' in value:
         import ipaddress
         try:
             ipaddress.IPv6Address(value)
         except ValueError:
-            raise ValueError(f'{label}的端口请填写在单独的端口栏。') from None
+            raise ValidationError('host_port', field) from None
     return value
 
 
@@ -44,8 +56,8 @@ def make_config(o, ca_override=None):
     if not isinstance(o, dict):
         raise ValueError('配置格式错误。')
     customer = required(o.get('customer_id'), '客户端标识')
-    if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,39}', customer):
-        raise ValueError('客户端标识使用小写字母、数字或连字符，最长 40 字符。')
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _-]{0,39}', customer):
+        raise ValidationError('identifier', 'customer_id')
     verify = o.get('tls_verify', True)
     if type(verify) is not bool:
         raise ValueError('TLS 证书校验选项格式错误。')
@@ -57,7 +69,7 @@ def make_config(o, ca_override=None):
             ca = required(o.get('tls_ca_file'), 'CA 文件路径')
             normalized = os.path.realpath(ca).replace('\\', '/')
             if not normalized.startswith('/ssl/') or not os.path.isfile(ca):
-                raise ValueError('请粘贴可信 CA 证书，或指定 /ssl 内已存在的 CA 文件。')
+                raise ValidationError('ca', 'tls_ca_file')
         tls.update(trustedCaFile=ca, serverName=host(o.get('tls_server_name'), 'TLS 服务器名称'))
     config = {
         'serverAddr': host(o.get('server_addr'), 'FRPS 地址'),
@@ -72,40 +84,44 @@ def make_config(o, ca_override=None):
     if not isinstance(services, list) or len(services) > 50:
         raise ValueError('服务列表格式错误，最多 50 条。')
     names, domains, ids = set(), set(), set()
-    for s in services:
-        if not isinstance(s, dict) or type(s.get('enabled')) is not bool:
-            raise ValueError('服务格式错误。')
-        identity = required(s.get('id', s.get('name')), '服务 ID')
-        if identity in ids:
-            raise ValueError('服务 ID 重复。')
-        ids.add(identity)
-        if not s['enabled']:
-            continue
-        name = required(s.get('name'), '服务名称')
-        domain = required(s.get('domain'), '服务域名').lower()
-        if not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,39}', name):
-            raise ValueError('服务名称使用小写字母、数字、下划线或连字符，最长 40 字符。')
-        if len(domain) > 253 or len(domain.split('.')) < 2 or any(
-            not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', x)
-            for x in domain.split('.')
-        ):
-            raise ValueError('请填写完整域名，不带 https://。')
-        if name in names or domain in domains:
-            raise ValueError('启用的服务名称或域名重复。')
-        names.add(name)
-        domains.add(domain)
-        mode = s.get('auth_mode', 'service_login' if name == 'ha' else 'basic')
-        user, password = s.get('http_user', ''), s.get('http_password', '')
-        proxy = dict(name=name, type='http', localIP=host(s.get('local_host'), '本地地址'),
-                     localPort=port(s.get('local_port')), customDomains=[domain])
-        if mode == 'basic':
-            proxy.update(httpUser=required(user, '访问用户名'),
-                         httpPassword=required(password, '访问密码'))
-        elif mode != 'service_login':
-            raise ValueError('请选择有效的服务访问认证方式。')
-        config['proxies'].append(proxy)
+    for service_index, s in enumerate(services):
+        try:
+            if not isinstance(s, dict) or type(s.get('enabled')) is not bool:
+                raise ValueError('服务格式错误。')
+            identity = required(s.get('id', s.get('name')), '服务 ID')
+            if identity in ids:
+                raise ValueError('服务 ID 重复。')
+            ids.add(identity)
+            if not s['enabled']:
+                continue
+            name = required(s.get('name'), '服务名称')
+            domain = required(s.get('domain'), '服务域名').lower()
+            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _-]{0,39}', name):
+                raise ValidationError('identifier', 'name')
+            if len(domain) > 253 or len(domain.split('.')) < 2 or any(
+                not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', x)
+                for x in domain.split('.')
+            ):
+                raise ValidationError('domain', 'domain')
+            if name in names or domain in domains:
+                raise ValidationError('duplicate_name' if name in names else 'duplicate_domain', 'name' if name in names else 'domain')
+            names.add(name)
+            domains.add(domain)
+            mode = s.get('auth_mode', 'service_login' if name == 'ha' else 'basic')
+            user, password = s.get('http_user', ''), s.get('http_password', '')
+            proxy = dict(name=name, type='http', localIP=host(s.get('local_host'), '本地地址'),
+                         localPort=port(s.get('local_port'), 'local_port'), customDomains=[domain])
+            if mode == 'basic':
+                proxy.update(httpUser=required(user, '访问用户名'),
+                             httpPassword=required(password, '访问密码'))
+            elif mode != 'service_login':
+                raise ValidationError('auth', 'auth_mode')
+            config['proxies'].append(proxy)
+        except ValidationError as error:
+            error.service_index = service_index
+            raise
     if not config['proxies']:
-        raise ValueError('请至少启用一个服务。')
+        raise ValidationError('enabled', 'services')
     return config
 
 

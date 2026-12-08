@@ -72,10 +72,10 @@ class FrpcIntegration(unittest.TestCase):
             manager.start()
             self.addCleanup(manager.close)
             options = defaults()
-            options.update(customer_id='site01', tls_verify=True, server_addr='127.0.0.1', server_port=server_port,
+            options.update(customer_id='HK Office', tls_verify=True, server_addr='127.0.0.1', server_port=server_port,
                            tls_server_name='localhost', token='integration-secret',
                            tls_ca_pem=(directory / 'ca.pem').read_text())
-            options['services'][0].update(name='ha', auth_mode='service_login', local_host='127.0.0.1',
+            options['services'][0].update(name='HKOffice HA', auth_mode='service_login', local_host='127.0.0.1',
                                           local_port=backend.server_port, domain='ha.example.test')
             options['services'].append(dict(id='other', name='other', enabled=True,
                 local_host='127.0.0.1', local_port=second_backend.server_port,
@@ -126,7 +126,7 @@ class FrpcIntegration(unittest.TestCase):
             restored = Manager(temporary / 'data', binary=str(frpc), admin_port=free_port())
             self.addCleanup(restored.close)
             self.assertTrue(restored.options['tls_verify'])
-            self.assertEqual(restored.options['customer_id'], 'site01')
+            self.assertEqual(restored.options['customer_id'], 'HK Office')
             self.assertEqual(restored.options['token'], 'integration-secret')
             self.assertEqual(len(restored.options['services']), 2)
             self.assertIsNotNone(restored.runtime)

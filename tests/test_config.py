@@ -32,6 +32,31 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(len(c['proxies']), 2)
         self.assertEqual(c['proxies'][1]['httpPassword'], 'password')
 
+    def test_uppercase_and_spaces_preserved_in_proxy_names(self):
+        self.o['customer_id'] = 'HK Office'
+        self.o['services'][0].update(name='HKOffice HA', auth_mode='service_login')
+        config = module.make_config(self.o)
+        self.assertEqual(config['user'], 'HK Office')
+        self.assertEqual(config['proxies'][0]['name'], 'HKOffice HA')
+
+    def test_invalid_service_reports_exact_field_and_index(self):
+        self.o['services'][0]['local_port'] = 0
+        with self.assertRaises(module.ValidationError) as raised:
+            module.make_config(self.o)
+        self.assertEqual((raised.exception.code, raised.exception.field,
+                          raised.exception.service_index), ('port', 'local_port', 0))
+
+    def test_invalid_identifier_and_name_rejected(self):
+        for value in ['bad/name', 'bad\\name', 'bad.name', 'A' * 41, ' A']:
+            self.o['customer_id'] = value
+            with self.assertRaises(module.ValidationError):
+                module.make_config(self.o)
+        self.o['customer_id'] = 'HK Office'
+        self.o['services'][0]['name'] = 'bad.name'
+        with self.assertRaises(module.ValidationError) as raised:
+            module.make_config(self.o)
+        self.assertEqual(raised.exception.field, 'name')
+
     def test_duplicate_domain_rejected(self):
         other = copy.deepcopy(self.o['services'][0])
         other.update(id='other', name='extra', http_user='ops', http_password='password')

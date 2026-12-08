@@ -19,7 +19,7 @@ import time
 from urllib.request import Request, urlopen, build_opener, ProxyHandler
 from urllib.error import URLError
 
-from connect_config import VERSION, defaults, make_config, merge_secrets, public_config
+from connect_config import ValidationError, VERSION, defaults, make_config, merge_secrets, public_config
 
 INGRESS_IP = '172.30.32.2'
 WEB = Path(__file__).parent / 'web'
@@ -121,14 +121,14 @@ class Manager:
             ca_override = None
             pem = options.get('tls_ca_pem', '')
             if not isinstance(pem, str) or len(pem) > 100000:
-                raise ValueError('CA 证书格式错误。')
+                raise ValidationError('ca_pem', 'tls_ca_pem')
             if 'PRIVATE KEY' in pem:
-                raise ValueError('这里只需要 CA 公共证书，请勿粘贴私钥。')
+                raise ValidationError('private_key', 'tls_ca_pem')
             if options.get('tls_verify', True) and pem.strip():
                 try:
                     ssl.create_default_context(cadata=pem)
                 except (ssl.SSLError, ValueError):
-                    raise ValueError('CA 证书必须是有效 PEM 格式。') from None
+                    raise ValidationError('ca_pem', 'tls_ca_pem') from None
                 ca_override = str(folder / 'ca.pem')
                 Path(ca_override).write_text(pem, encoding='utf-8')
             config = make_config(options, ca_override=ca_override)
@@ -138,7 +138,7 @@ class Manager:
             result = subprocess.run([self.binary, 'verify', '-c', str(folder / 'frpc.json')],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
             if result.returncode:
-                raise ValueError('FRPC 配置检查未通过，请检查证书、服务规则和参数。')
+                raise ValidationError('frpc_check')
             return folder
         except BaseException:
             shutil.rmtree(folder)
@@ -340,7 +340,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as error:
             # Validation errors contain static field names, not submitted values.
             message = str(error) if not isinstance(error, json.JSONDecodeError) else 'JSON 格式错误。'
-            self.reply(400, {'error': message})
+            self.reply(400, {'error': message, 'code': getattr(error, 'code', 'invalid'),
+                             'field': getattr(error, 'field', ''),
+                             'service_index': getattr(error, 'service_index', None)})
         except (OSError, subprocess.SubprocessError):
             self.reply(500, {'error': '保存或配置检查失败，请查看应用日志。'})
 

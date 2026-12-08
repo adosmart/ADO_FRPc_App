@@ -6,15 +6,15 @@
 <header><div class="brand"><span class="mark">A</span><div><strong>ADO Smart Connect</strong><small data-i18n="subtitle">一个连接，管理多个现场服务</small></div></div>
 <div class="preferences"><select id="theme" aria-label="Theme"><option value="auto" data-i18n="themeAuto">自动</option><option value="light" data-i18n="themeLight">白色</option><option value="dark" data-i18n="themeDark">黑色</option></select><select id="language" aria-label="Language"><option value="zh">简体中文</option><option value="zhHant">繁體中文</option><option value="en">English</option></select></div></header>
 <main>
-<div class="intro"><div><span class="eyebrow">REMOTE ACCESS / 远程连接</span><h1 data-i18n="title">FRPC 远程访问</h1><p data-i18n="intro">官方 FRPC 内核 · 多端口 · 独立域名 · 通过 HA 安全管理</p></div><span class="version" id="version">1.0.0</span></div>
+<div class="intro"><div><span class="eyebrow">REMOTE ACCESS / 远程连接</span><h1 data-i18n="title">FRPC 远程访问</h1><p data-i18n="intro">官方 FRPC 内核 · 多端口 · 独立域名 · 通过 HA 安全管理</p></div><span class="version" id="version">1.0.1</span></div>
 <div id="message" role="status" aria-live="polite" hidden></div>
 <section class="statusbar" aria-label="Connection status"><div><span class="dot" id="dot"></span><strong id="connection">正在读取…</strong></div><span id="count">—</span><button type="button" id="refresh" class="quiet" data-i18n="refresh">刷新状态</button></section>
-<form id="config-form">
+<form id="config-form" novalidate>
 <section class="panel"><div class="section-title"><div><h2 data-i18n="serverTitle">服务器连接</h2><p data-i18n="serverNote">连接远端 VPS 的 FRPS，可添加多条本地 HTTP 端口转发。</p></div><span class="tag">TLS</span></div>
 <div class="grid">
 <label><span data-i18n="server">FRPS 服务器地址</span><input id="server_addr" required autocomplete="off"><small data-i18n="serverHint">只填 IP 或域名，不带 https://</small></label>
 <label><span data-i18n="port">服务器端口</span><input id="server_port" type="number" min="1" max="65535" required></label>
-<label><span data-i18n="customer">客户端标识</span><input id="customer_id" required pattern="[a-z0-9][a-z0-9-]{0,39}" maxlength="40" autocomplete="off"></label>
+<label><span data-i18n="customer">客户端标识</span><input id="customer_id" required maxlength="40" autocomplete="off"><small data-i18n="identifierHint"></small></label>
 <label><span data-i18n="token">认证 Token</span><input id="token" type="password" autocomplete="new-password"><small id="token_hint"></small></label>
 </div>
 <details id="tls-details"><summary data-i18n="tlsTitle">FRPC → FRPS 隧道加密</summary>

@@ -38,27 +38,75 @@ Object.assign(text.en, {
   tenant:'Client identifiers are names only. Domain authorization must be enforced by FRPS.'
 });
 
+const validationText = {
+  zh: {required:'请填写此字段，且不要包含控制字符。',port:'请输入 1–65535 的整数端口。',identifier:'使用字母（可大写）、数字、空格、下划线或连字符，以字母或数字开头，最长 40 字符。',host:'只填写 IP 或主机名，不带协议、路径或空格。',host_port:'请把端口填写在单独的端口栏。',domain:'请填写完整域名，不带 https:// 或路径。',duplicate_name:'此服务名称已被另一条启用的规则使用。',duplicate_domain:'此域名已被另一条启用的规则使用。',enabled:'请至少启用一个服务。',auth:'请选择有效的访问认证方式。',ca:'请粘贴可信 CA 证书，或指定 /ssl 内已存在的 CA 文件。',ca_pem:'请输入有效的 PEM 格式 CA 公共证书。',private_key:'这里只需要公共证书，请勿粘贴私钥。',frpc_check:'FRPC 配置检查未通过，请检查证书、服务规则和参数。',invalid:'配置无效，请检查填写内容。'},
+  zhHant: {required:'請填寫此欄位，且不要包含控制字元。',port:'請輸入 1–65535 的整數連接埠。',identifier:'使用字母（可大寫）、數字、空格、底線或連字號，以字母或數字開頭，最長 40 字元。',host:'只填寫 IP 或主機名稱，不帶協定、路徑或空格。',host_port:'請將連接埠填寫在獨立的連接埠欄位。',domain:'請填寫完整網域，不帶 https:// 或路徑。',duplicate_name:'此服務名稱已由另一條啟用的規則使用。',duplicate_domain:'此網域已由另一條啟用的規則使用。',enabled:'請至少啟用一個服務。',auth:'請選擇有效的存取驗證方式。',ca:'請貼上可信 CA 憑證，或指定 /ssl 內已存在的 CA 檔案。',ca_pem:'請輸入有效 PEM 格式的 CA 公開憑證。',private_key:'此處只需公開憑證，請勿貼上私密金鑰。',frpc_check:'FRPC 設定檢查未通過，請檢查憑證、服務規則與參數。',invalid:'設定無效，請檢查填寫內容。'},
+  en: {required:'Complete this field without control characters.',port:'Enter an integer port from 1 to 65535.',identifier:'Use letters (including uppercase), numbers, spaces, underscores or hyphens. Start with a letter or number; maximum 40 characters.',host:'Enter an IP or hostname without a scheme, path or spaces.',host_port:'Enter the port in the separate port field.',domain:'Enter a full domain without https:// or a path.',duplicate_name:'Another enabled rule already uses this service name.',duplicate_domain:'Another enabled rule already uses this domain.',enabled:'Enable at least one service.',auth:'Select a valid authentication mode.',ca:'Paste a trusted CA certificate or specify an existing file under /ssl.',ca_pem:'Enter a valid PEM CA public certificate.',private_key:'Only a public certificate is needed. Do not paste a private key.',frpc_check:'FRPC configuration validation failed. Check certificates, service rules and parameters.',invalid:'Invalid configuration. Check the entered values.'}
+};
+Object.assign(text.zh,{identifierHint:'发给 FRPS，用作代理名称前缀；每台设备建议使用不同标识。支持大写和空格。',nameHint:'用于 FRPS 代理命名，支持大写和空格；修改后会重新注册。'});
+Object.assign(text.zhHant,{identifierHint:'傳送至 FRPS，作為代理名稱前綴；建議每台裝置使用不同識別碼。支援大寫與空格。',nameHint:'用於 FRPS 代理命名，支援大寫與空格；修改後會重新註冊。'});
+Object.assign(text.en,{identifierHint:'Sent to FRPS as the proxy name prefix. Use a different identifier per device. Uppercase and spaces are supported.',nameHint:'Used in the FRPS proxy name. Uppercase and spaces are supported; changing it re-registers the proxy.'});
+let fieldErrors=[], notice=null;
+function clearErrors() {
+  fieldErrors=[];
+  document.querySelectorAll('.field-error').forEach(n=>n.remove());
+  document.querySelectorAll('[aria-invalid]').forEach(n=>{n.removeAttribute('aria-invalid');n.removeAttribute('aria-describedby');});
+}
+function errorTarget(error) {
+  const names={name:'name',local_host:'localHost',local_port:'localPort',domain:'domain',auth_mode:'auth',http_user:'user',http_password:'password'};
+  if(Number.isInteger(error.service_index)) return cards[error.service_index]?.fields[names[error.field]];
+  return $(error.field);
+}
+function showErrors(errors, focus=false) {
+  clearErrors();fieldErrors=errors;
+  for(const [i,error] of errors.entries()) {
+    const target=errorTarget(error), n=node('small','field-error',validationText[language][error.code] || validationText[language].invalid);
+    n.id='field-error-'+i;n.setAttribute('role','alert');
+    if(target?.matches('input,select,textarea')) {target.setAttribute('aria-invalid','true');target.setAttribute('aria-describedby',n.id);target.parentElement.append(n);}
+    else (target || $('save').parentElement).append(n);
+  }
+  if(focus && errors.length) {
+    const target=errorTarget(errors[0]);
+    const details=target?.closest('details');if(details)details.open=true;
+    target?.scrollIntoView({block:'center',behavior:'smooth'});target?.focus?.();
+  }
+}
+function validate(payload) {
+  const errors=[];
+  document.querySelectorAll('#config-form input,#config-form textarea,#config-form select').forEach(input=>{
+    if(input.closest('[hidden]'))return;
+    const service_index=cards.findIndex(c=>c.article.contains(input));
+    const map={localHost:'local_host',localPort:'local_port',auth:'auth_mode',user:'http_user',password:'http_password'};
+    const field=input.id || map[input.dataset.field] || input.dataset.field;
+    const value=input.value;
+    if(input.required && (!value.trim() || /[\x00-\x1f\x7f]/.test(value))) errors.push({code:'required',field,service_index:service_index<0?null:service_index});
+    else if(input.type==='number' && input.required && (!Number.isInteger(Number(value)) || Number(value)<1 || Number(value)>65535)) errors.push({code:'port',field,service_index:service_index<0?null:service_index});
+  });
+  return errors;
+}
+
 let language = 'zh';
 try { language = localStorage.getItem('ado-language') || 'zh'; } catch {}
 if (!text[language]) language = 'zh';
 let csrf = '', dirty = false, loading = true, current = null, cards = [], lastStatus = null;
 const t = key => text[language][key] || text.en[key] || key;
 function markDirty() { if (!loading) { dirty = true; $('dirty').textContent = t('unsaved'); } }
-function message(value, error = false) { $('message').textContent = value; $('message').className = error ? 'error' : ''; $('message').hidden = false; }
+function message(value, error = false) { notice={key:Object.keys(text[language]).find(k=>text[language][k]===value) || 'failed',error}; $('message').textContent = value; $('message').className = error ? 'error' : ''; $('message').hidden = false; }
 function node(tag, className, content) { const n = document.createElement(tag); if(className) n.className=className; if(content !== undefined) n.textContent=content; return n; }
 function field(parent, key, value, type = 'text') {
   const label = node('label'); label.append(node('span', '', t(key)));
-  const input = node('input'); input.type=type; input.value=value ?? ''; input.autocomplete=type==='password'?'new-password':'off';
+  const input = node('input'); input.dataset.field=key; input.type=type; input.value=value ?? ''; input.autocomplete=type==='password'?'new-password':'off';
   if(type==='number') { input.min='1'; input.max='65535'; }
   parent.append(label); label.append(input); return input;
 }
 function card(service) {
   const article=node('article','service'), head=node('div','service-head'), toggle=node('label','toggle');
-  const enabled=node('input'); enabled.type='checkbox'; enabled.checked=!!service.enabled;
+  const enabled=node('input'); enabled.type='checkbox'; enabled.setAttribute('role','switch'); enabled.checked=!!service.enabled;
   toggle.append(enabled,node('span','',t('enabled'))); const remove=node('button','quiet delete',t('remove')); remove.type='button';
   head.append(toggle,remove); article.append(head);
   const grid=node('div','grid'); article.append(grid);
   const name=field(grid,'name',service.name), host=field(grid,'localHost',service.local_host), port=field(grid,'localPort',service.local_port,'number');
+  name.maxLength=40;name.parentElement.append(node('small','',t('nameHint')));
   const domain=field(grid,'domain',service.domain);
   const authLabel=node('label'); authLabel.append(node('span','',t('auth'))); const auth=node('select');
   for (const [value,key] of [['basic','basic'],['service_login','serviceLogin']]) { const option=node('option','',t(key)); option.value=value; auth.append(option); }
@@ -74,8 +122,8 @@ function card(service) {
   }
   article.addEventListener('input',()=>{update();markDirty();});
   article.addEventListener('change',()=>{update();markDirty();});
-  const item={article,read:()=>({id:service.id || service.name,name:name.value.trim(),enabled:enabled.checked,local_host:host.value.trim(),local_port:port.value===''?null:Number(port.value),domain:domain.value.trim(),auth_mode:auth.value,http_user:user.value,http_password:password.value,password_saved:!!service.password_saved})};
-  remove.addEventListener('click',()=>{if(confirm(t('confirmDelete'))) { cards=cards.filter(x=>x!==item); article.remove();markDirty(); }});
+  const item={article,fields:{name,localHost:host,localPort:port,domain,auth,user,password},read:()=>({id:service.id || service.name,name:name.value.trim(),enabled:enabled.checked,local_host:host.value.trim(),local_port:port.value===''?null:Number(port.value),domain:domain.value.trim(),auth_mode:auth.value,http_user:user.value,http_password:password.value,password_saved:!!service.password_saved})};
+  remove.addEventListener('click',()=>{if(confirm(t('confirmDelete'))) { cards=cards.filter(x=>x!==item); article.remove();clearErrors();markDirty(); }});
   update();cards.push(item);$('services').append(article);
 }
 const keys=['server_addr','server_port','customer_id','token','tls_server_name','tls_ca_file','tls_ca_pem'];
@@ -90,7 +138,7 @@ function render(config) {
 async function api(route, options) {
   const response=await fetch(route,{cache:'no-store',...options});
   let data; try {data=await response.json();} catch {throw new Error(t('failed'));}
-  if(!response.ok) throw new Error(data.error || t('failed')); return data;
+  if(!response.ok) {const error=new Error(t('failed'));error.validation=data;throw error;} return data;
 }
 function displayStatus(data) {
   lastStatus=data; const proxies=data.proxies || [], registered=proxies.filter(p=>p.status==='running').length;
@@ -123,6 +171,8 @@ function translate() {
   $('language').value=language;
   if(current) { const config=collect();config.token_saved=current.token_saved;render(config); }
   if(lastStatus) displayStatus(lastStatus);
+  showErrors([...fieldErrors]);
+  if(notice) {const savedNotice=notice;message(t(savedNotice.key),savedNotice.error);}
 }
 function updateTls() {
   const verify=$('tls_mode').value==='verified';
@@ -161,14 +211,14 @@ document.addEventListener('visibilitychange',applyTheme);
 setInterval(()=>{if(themeMode==='auto'&&!document.hidden)applyTheme();},1000);
 applyTheme();
 $('language').addEventListener('change',()=>{language=$('language').value;try{localStorage.setItem('ado-language',language);}catch{}translate();});
-$('config-form').addEventListener('input',markDirty);
+$('config-form').addEventListener('input',()=>{clearErrors();markDirty();});
 $('config-form').addEventListener('change',markDirty);
 $('add').addEventListener('click',()=>{
   card({id:globalThis.crypto?.randomUUID?.() || Date.now()+'-'+Math.random(),name:'',enabled:false,local_host:'',local_port:null,domain:'',auth_mode:'basic'});
   markDirty();cards[cards.length-1].article.querySelector('input[type=text]').focus();
 });
 $('ca-upload').addEventListener('change',async()=>{
-  const file=$('ca-upload').files[0];if(!file)return;if(file.size>100000){message(t('badCert'),true);return;}
+  const file=$('ca-upload').files[0];if(!file)return;if(file.size>100000){showErrors([{code:'ca_pem',field:'ca-upload'}],true);return;}
   $('tls_ca_pem').value=await file.text();markDirty();
 });
 let saving=false;
@@ -176,6 +226,10 @@ $('config-form').addEventListener('submit',async event=>{
   event.preventDefault();
   if(saving)return;
   const payload=collect();
+  const errors=validate(payload);
+  showErrors(errors,true);
+  $('message').hidden=true;notice=null;
+  if(errors.length)return;
   saving=true;
   const controls=[...document.querySelectorAll('#config-form input,#config-form select,#config-form textarea,#config-form button,#language')];
   const disabled=controls.map(control=>control.disabled);
@@ -191,7 +245,8 @@ $('config-form').addEventListener('submit',async event=>{
   } catch(error) {
     dirty=true;
     $('dirty').textContent=t('unsaved');
-    message(error.message,true);
+    if(error.validation?.code)showErrors([error.validation],true);
+    else message(t('failed'),true);
   } finally {
     controls.forEach((control,i)=>control.disabled=disabled[i]);
     saving=false;
