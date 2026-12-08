@@ -1,6 +1,6 @@
 # ADO Smart Apps
 
-ADO Smart Connect 0.2.1：为官方 FRPC 提供 Home Assistant 内嵌网页界面。
+ADO Smart Connect 0.2.2：为官方 FRPC 提供 Home Assistant 内嵌网页界面。
 支持 ARM64（HA Green）和 AMD64、多 HTTP 服务、多本地端口及独立域名。
 
 - 添加、修改、删除、启停服务。

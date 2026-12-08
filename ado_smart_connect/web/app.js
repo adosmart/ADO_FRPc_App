@@ -73,6 +73,7 @@ function card(service) {
 
   }
   article.addEventListener('input',()=>{update();markDirty();});
+  article.addEventListener('change',()=>{update();markDirty();});
   const item={article,read:()=>({id:service.id || service.name,name:name.value.trim(),enabled:enabled.checked,local_host:host.value.trim(),local_port:port.value===''?null:Number(port.value),domain:domain.value.trim(),auth_mode:auth.value,http_user:user.value,http_password:password.value,password_saved:!!service.password_saved})};
   remove.addEventListener('click',()=>{if(confirm(t('confirmDelete'))) { cards=cards.filter(x=>x!==item); article.remove();markDirty(); }});
   update();cards.push(item);$('services').append(article);
@@ -100,7 +101,19 @@ function displayStatus(data) {
   $('proxy-status').replaceChildren();
   if(!proxies.length) $('proxy-status').append(node('p','note',data.problem || t('empty')));
   for(const p of proxies) { const row=node('div','proxy-row');row.append(node('strong','',p.name),node('span','',p.status));$('proxy-status').append(row); }
-  $('logs').textContent=(data.logs || []).join('\n') || '—';
+  const logBox=$('logs');
+  const previous=logBox.scrollTop;
+  const follow=previous<4;
+  const lines=[...(data.logs || [])].reverse();
+  logBox.replaceChildren();
+  for(const line of lines) {
+    const level=/\[(?:E|ERROR|FATAL)\]|\bERROR\b/.test(line)?'error':
+      /\[(?:W|WARN|WARNING)\]|\bWARNING\b/.test(line)?'warning':
+      /\[(?:D|DEBUG|T|TRACE)\]/.test(line)?'debug':'info';
+    logBox.append(node('div','log-line log-'+level,line));
+  }
+  if(!lines.length)logBox.textContent='—';
+  logBox.scrollTop=follow?0:previous;
 }
 async function refresh() { try {displayStatus(await api('api/status'));} catch(error) {$('connection').textContent=t('refreshFailed');$('dot').className='dot wait';} }
 async function load() { const result=await api('api/config');csrf=result.csrf;render(result.config); }
@@ -149,6 +162,7 @@ setInterval(()=>{if(themeMode==='auto'&&!document.hidden)applyTheme();},1000);
 applyTheme();
 $('language').addEventListener('change',()=>{language=$('language').value;try{localStorage.setItem('ado-language',language);}catch{}translate();});
 $('config-form').addEventListener('input',markDirty);
+$('config-form').addEventListener('change',markDirty);
 $('add').addEventListener('click',()=>{
   card({id:globalThis.crypto?.randomUUID?.() || Date.now()+'-'+Math.random(),name:'',enabled:false,local_host:'',local_port:null,domain:'',auth_mode:'basic'});
   markDirty();cards[cards.length-1].article.querySelector('input[type=text]').focus();
@@ -157,11 +171,35 @@ $('ca-upload').addEventListener('change',async()=>{
   const file=$('ca-upload').files[0];if(!file)return;if(file.size>100000){message(t('badCert'),true);return;}
   $('tls_ca_pem').value=await file.text();markDirty();
 });
+let saving=false;
 $('config-form').addEventListener('submit',async event=>{
-  event.preventDefault(); $('save').disabled=true;$('save').textContent=t('saving');
-  try {await api('api/config',{method:'POST',headers:{'Content-Type':'application/json','X-ADO-CSRF':csrf},body:JSON.stringify(collect())});dirty=false;await load();message(t('success'));await refresh();}
-  catch(error){message(error.message,true);} finally {$('save').disabled=false;$('save').textContent=t('save');}
+  event.preventDefault();
+  if(saving)return;
+  const payload=collect();
+  saving=true;
+  const controls=[...document.querySelectorAll('#config-form input,#config-form select,#config-form textarea,#config-form button,#language')];
+  const disabled=controls.map(control=>control.disabled);
+  controls.forEach(control=>control.disabled=true);
+  $('save').textContent=t('saving');
+  try {
+    const result=await api('api/config',{method:'POST',headers:{'Content-Type':'application/json','X-ADO-CSRF':csrf},body:JSON.stringify(payload)});
+    if(!result.config)throw new Error(t('failed'));
+    dirty=false;
+    render(result.config);
+    message(t('success'));
+    void refresh();
+  } catch(error) {
+    dirty=true;
+    $('dirty').textContent=t('unsaved');
+    message(error.message,true);
+  } finally {
+    controls.forEach((control,i)=>control.disabled=disabled[i]);
+    saving=false;
+    $('save').disabled=false;
+    $('save').textContent=t('save');
+  }
 });
+
 $('refresh').addEventListener('click',refresh);
 window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
 translate();

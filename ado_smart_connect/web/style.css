@@ -6,3 +6,11 @@
 @media(max-width:700px){header{gap:10px;flex-wrap:wrap}.preferences{margin-left:auto;gap:6px}.preferences select{padding:7px;font-size:12px}.section-title>button{flex-shrink:0}}
 
 .savebar{position:static;bottom:auto;box-shadow:none}
+
+.log-view{font-family:var(--code-font-family,"Roboto Mono",Consolas,monospace);font-size:14px;line-height:1.65;letter-spacing:normal;background:var(--bg);color:var(--ink);padding:12px 16px;margin-top:12px;border:1px solid var(--line);border-radius:8px;max-height:420px;overflow:auto;overflow-anchor:none}
+.log-line{white-space:pre-wrap;overflow-wrap:anywhere;padding:3px 0}
+.log-error{color:#b3261e}.log-warning{color:#8a5700}.log-info{color:#245e86}.log-debug{color:var(--muted)}
+:root[data-theme=dark] .log-error{color:#ff8a80}
+:root[data-theme=dark] .log-warning{color:#ffd180}
+:root[data-theme=dark] .log-info{color:#90caf9}
+input:disabled,select:disabled,textarea:disabled{opacity:.65}

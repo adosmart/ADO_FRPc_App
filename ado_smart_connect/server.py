@@ -77,7 +77,7 @@ class Manager:
                 self.problem = '已有配置无法加载。请在界面重新填写并保存，原文件保留。'
 
     def log(self, message):
-        self.logs.append(time.strftime('%H:%M:%S ') + message[:2000])
+        self.logs.append(time.strftime('%Y-%m-%d %H:%M:%S ') + message[:2000])
 
     def prepare(self, options):
         folder = Path(tempfile.mkdtemp(prefix='ado-frpc-'))
@@ -291,8 +291,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.reply(413, {'error': '配置过大或为空。'})
                 return
             incoming = json.loads(self.rfile.read(length))
-            self.manager.save(incoming)
-            self.reply(200, {'ok': True})
+            with self.manager.lock:
+                self.manager.save(incoming)
+                self.reply(200, {'ok': True, 'config': public_config(self.manager.options)})
         except ValueError as error:
             # Validation errors contain static field names, not submitted values.
             message = str(error) if not isinstance(error, json.JSONDecodeError) else 'JSON 格式错误。'
