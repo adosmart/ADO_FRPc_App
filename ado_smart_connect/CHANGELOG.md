@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.3
+
+- Web 页眉复用 ADO Smart Branding 的透明标志，移除白底和边框。
+- 标志随页面主题切换黑色或白色，自动模式跟随 Home Assistant。
+- HA 应用信息页图标与标志改用同款透明资源；原生图标自动变色由 ADO Smart Branding 0.3.1 配合提供。
+
 ## 1.0.2
 
 - 默认开启 FRPC 全部 trace 日志级别，正常连接和注册信息也会显示。

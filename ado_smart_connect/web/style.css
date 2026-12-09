@@ -37,3 +37,9 @@ input:disabled,select:disabled,textarea:disabled{opacity:.65}
 .log-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}.log-filter-label{display:flex;flex-direction:row;align-items:center;gap:10px;font-size:12px;font-weight:400;color:var(--muted)}.log-filter-label select{padding:6px 10px;font-size:12px}.log-toolbar .note{font-size:12px;margin:0}.log-view{min-height:120px;max-height:460px;font-size:13px;line-height:1.7}.log-trace{color:var(--muted);opacity:.8}.empty-state{padding:14px 0;font-size:13px;color:var(--muted)}
 .info-footer{display:grid;grid-template-columns:1fr 1fr;gap:24px;text-align:left;border-top:1px solid var(--line);padding-top:22px;margin-top:26px}.info-footer strong{font-size:12px;font-weight:600;color:var(--ink)}.info-footer p{font-size:12px;line-height:1.8;margin-top:5px}
 @media(max-width:700px){.brand-logo{width:90px;height:38px}.brand-logo img{width:125px;height:125px}.brand strong{font-size:14px}.monitoring-panel .section-title{flex-wrap:wrap}.proxy-card{align-items:flex-start;padding:14px;gap:12px}.proxy-badge{padding:4px 8px}.logs-heading{align-items:flex-start}.info-footer{grid-template-columns:1fr;gap:16px}.log-toolbar{flex-wrap:wrap}.log-view{font-size:12px;padding:10px}}
+
+/* Transparent ADO artwork, using the same source as ADO Smart Branding. */
+.brand-logo{width:100px;height:40px;border:0;border-radius:0;background:transparent;overflow:visible;display:flex;align-items:center;justify-content:center}
+.brand-logo img{position:static;width:100%;height:100%;max-width:100%;object-fit:contain;transform:none;filter:none}
+:root[data-theme=dark] .brand-logo img{filter:invert(1)}
+@media(max-width:700px){.brand-logo{width:82px;height:34px}.brand-logo img{width:100%;height:100%}}

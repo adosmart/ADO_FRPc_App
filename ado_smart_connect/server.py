@@ -341,11 +341,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, self.manager.status())
         elif route == '/api/logs/export':
             self.send_bytes(200, self.manager.export_logs(), 'text/plain; charset=utf-8')
-        elif route in ('/', '/index.html', '/app.js', '/style.css', '/brand.jpg'):
+        elif route in ('/', '/index.html', '/app.js', '/style.css', '/brand.jpg', '/brand.png'):
             name = 'index.html' if route == '/' else route.lstrip('/')
             mime = {'index.html': 'text/html; charset=utf-8',
                     'app.js': 'text/javascript; charset=utf-8',
-                    'style.css': 'text/css; charset=utf-8', 'brand.jpg': 'image/jpeg'}[name]
+                    'style.css': 'text/css; charset=utf-8', 'brand.jpg': 'image/jpeg', 'brand.png': 'image/png'}[name]
             self.send_bytes(200, (WEB / name).read_bytes(), mime)
         else:
             self.reply(404, {'error': 'Not found'})
