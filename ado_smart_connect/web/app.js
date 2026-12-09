@@ -222,22 +222,12 @@ function updateTls() {
   $('tls_server_name').required=verify;
 }
 $('tls_mode').addEventListener('change',()=>{updateTls();markDirty();});
-let themeMode='auto';
-try {themeMode=localStorage.getItem('ado-theme') || 'auto';} catch {}
-if(!['auto','system','light','dark'].includes(themeMode))themeMode='auto';
+let themeMode='system';
+try {themeMode=localStorage.getItem('ado-theme') || 'system';} catch {}
+if(!['system','light','dark'].includes(themeMode))themeMode='system';
 const mediaTheme=matchMedia('(prefers-color-scheme: dark)');
-function detectAutoTheme() {
-  // Same-origin HA Ingress can read HA's selected light/dark mode.
-  // Standalone or cross-origin views fall back to the device preference.
-  try {
-    const ha=window.parent!==window?window.parent.document.querySelector('home-assistant'):null;
-    const dark=ha?.hass?.themes?.darkMode;
-    if(typeof dark==='boolean') return dark?'dark':'light';
-  } catch {}
-  return mediaTheme.matches?'dark':'light';
-}
 function applyTheme() {
-  const effective=themeMode==='auto'?detectAutoTheme():themeMode==='system'?(mediaTheme.matches?'dark':'light'):themeMode;
+  const effective=themeMode==='system'?(mediaTheme.matches?'dark':'light'):themeMode;
   if(document.documentElement.dataset.theme!==effective)document.documentElement.dataset.theme=effective;
   document.documentElement.dataset.themeMode=themeMode;
   $('theme').value=themeMode;
@@ -255,7 +245,6 @@ function syncLanguage() {
 }
 setInterval(()=>{
   if(document.hidden)return;
-  if(themeMode==='auto')applyTheme();
   if(!saving && languageMode==='auto')syncLanguage();
 },1000);
 applyTheme();
