@@ -89,9 +89,9 @@ function validate(payload) {
   return errors;
 }
 
-Object.assign(text.zh, {themeLabel:'管理页面主题',languageLabel:'管理页面语言',followHa:'跟随 Home Assistant',themeHelp:'可跟随 HA、设备系统，或手动选择深浅色。',languageHelp:'可跟随 HA 的显示语言，或手动选择。'});
-Object.assign(text.zhHant, {themeLabel:'管理頁面主題',languageLabel:'管理頁面語言',followHa:'跟隨 Home Assistant',themeHelp:'可跟隨 HA、裝置系統，或手動選擇深淺色。',languageHelp:'可跟隨 HA 的顯示語言，或手動選擇。'});
-Object.assign(text.en, {themeLabel:'Interface theme',languageLabel:'Interface language',followHa:'Follow Home Assistant',themeHelp:'Follow HA, your device, or choose light or dark.',languageHelp:'Follow the HA display language or choose your own.'});
+Object.assign(text.zh, {themeLabel:'管理页面主题',languageLabel:'管理页面语言',followHa:'跟随 Home Assistant'});
+Object.assign(text.zhHant, {themeLabel:'管理頁面主題',languageLabel:'管理頁面語言',followHa:'跟隨 Home Assistant'});
+Object.assign(text.en, {themeLabel:'Interface theme',languageLabel:'Interface language',followHa:'Follow Home Assistant'});
 function readHa() {
   try {return window.parent.document.querySelector('home-assistant')?.hass;}
   catch {return undefined;}

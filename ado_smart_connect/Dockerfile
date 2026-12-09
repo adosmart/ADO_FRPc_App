@@ -21,5 +21,5 @@ COPY --from=download /out/frpc /usr/local/bin/frpc
 COPY --from=download /out/LICENSE /usr/share/licenses/frp/LICENSE
 COPY *.py /app/
 COPY web /app/web
-LABEL io.hass.version="1.0.5" io.hass.type="addon" io.hass.name="ADO Smart Connect"
+LABEL io.hass.version="1.0.6" io.hass.type="addon" io.hass.name="ADO Smart Connect"
 CMD ["python3", "-u", "/app/run.py"]
