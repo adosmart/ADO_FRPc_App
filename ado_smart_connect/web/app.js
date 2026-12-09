@@ -10,7 +10,7 @@ Object.assign(text.zh, {
   title:'FRPC 远程访问', serverNote:'连接远端 VPS 的 FRPS，可添加多条本地 HTTP 端口转发。',
   customer:'客户端标识', tlsTitle:'FRPC → FRPS 隧道加密',
   tlsNote:'这是 FRPC 到 FRPS 的证书校验，与浏览器到 Lucky Web 的 HTTPS 证书是两段独立连接。',
-  themeAuto:'跟随系统', themeLight:'白色', themeDark:'黑色', tlsMode:'隧道 TLS 模式',
+  themeAuto:'跟随系统', themeLight:'浅色', themeDark:'深色', tlsMode:'隧道 TLS 模式',
   tlsEncrypted:'TLS 加密（不校验服务器证书）', tlsVerified:'TLS 加密并校验服务器证书',
   tlsStandardNote:'保持 TLS 加密，无需填写 CA；此模式不验证远端服务器身份。',
   statusNote:'注册成功不代表本地服务或公网 HTTPS 正常，请另行测试。',
@@ -20,7 +20,7 @@ Object.assign(text.zhHant, {
   title:'FRPC 遠端存取', serverNote:'連接遠端 VPS 的 FRPS，可新增多條本地 HTTP 連接埠轉發。',
   customer:'用戶端識別碼', tlsTitle:'FRPC → FRPS 通道加密',
   tlsNote:'這是 FRPC 到 FRPS 的憑證驗證，與瀏覽器到 Lucky Web 的 HTTPS 是兩段獨立連線。',
-  themeAuto:'跟隨系統', themeLight:'白色', themeDark:'黑色', tlsMode:'通道 TLS 模式',
+  themeAuto:'跟隨系統', themeLight:'淺色', themeDark:'深色', tlsMode:'通道 TLS 模式',
   tlsEncrypted:'TLS 加密（不驗證伺服器憑證）', tlsVerified:'TLS 加密並驗證伺服器憑證',
   tlsStandardNote:'保持 TLS 加密，無需填寫 CA；此模式不驗證遠端伺服器身分。',
   statusNote:'註冊成功不代表本地服務或公開 HTTPS 正常，請另行測試。',
@@ -89,9 +89,23 @@ function validate(payload) {
   return errors;
 }
 
-let language = 'zh';
-try { language = localStorage.getItem('ado-language') || 'zh'; } catch {}
-if (!text[language]) language = 'zh';
+Object.assign(text.zh, {themeLabel:'管理页面主题',languageLabel:'管理页面语言',followHa:'跟随 Home Assistant',themeHelp:'可跟随 HA、设备系统，或手动选择深浅色。',languageHelp:'可跟随 HA 的显示语言，或手动选择。'});
+Object.assign(text.zhHant, {themeLabel:'管理頁面主題',languageLabel:'管理頁面語言',followHa:'跟隨 Home Assistant',themeHelp:'可跟隨 HA、裝置系統，或手動選擇深淺色。',languageHelp:'可跟隨 HA 的顯示語言，或手動選擇。'});
+Object.assign(text.en, {themeLabel:'Interface theme',languageLabel:'Interface language',followHa:'Follow Home Assistant',themeHelp:'Follow HA, your device, or choose light or dark.',languageHelp:'Follow the HA display language or choose your own.'});
+function readHa() {
+  try {return window.parent.document.querySelector('home-assistant')?.hass;}
+  catch {return undefined;}
+}
+let languageMode='auto';
+try {languageMode=localStorage.getItem('ado-language') || 'auto';} catch {}
+if (!['auto','zh','zhHant','en'].includes(languageMode)) languageMode='auto';
+function effectiveLanguage() {
+  if(languageMode!=='auto')return languageMode;
+  const tag=(readHa()?.language || navigator.language || '').toLowerCase();
+  if(/^zh-(hant|hk|tw|mo)(-|$)/.test(tag))return 'zhHant';
+  return tag.startsWith('zh')?'zh':'en';
+}
+let language=effectiveLanguage();
 let csrf = '', dirty = false, loading = true, current = null, cards = [], lastStatus = null;
 const t = key => text[language][key] || text.en[key] || key;
 function markDirty() { if (!loading) { dirty = true; $('dirty').textContent = t('unsaved'); } }
@@ -195,7 +209,7 @@ async function load() { const result=await api('api/config');csrf=result.csrf;re
 function translate() {
   document.documentElement.lang=language==='zhHant'?'zh-Hant':language==='zh'?'zh-Hans':'en';
   document.querySelectorAll('[data-i18n]').forEach(n=>n.textContent=t(n.dataset.i18n));
-  $('language').value=language;
+  $('language').value=languageMode;
   if(current) { const config=collect();config.token_saved=current.token_saved;render(config); }
   if(lastStatus) displayStatus(lastStatus);
   showErrors([...fieldErrors]);
@@ -210,7 +224,7 @@ function updateTls() {
 $('tls_mode').addEventListener('change',()=>{updateTls();markDirty();});
 let themeMode='auto';
 try {themeMode=localStorage.getItem('ado-theme') || 'auto';} catch {}
-if(!['auto','light','dark'].includes(themeMode))themeMode='auto';
+if(!['auto','system','light','dark'].includes(themeMode))themeMode='auto';
 const mediaTheme=matchMedia('(prefers-color-scheme: dark)');
 function detectAutoTheme() {
   // Same-origin HA Ingress can read HA's selected light/dark mode.
@@ -223,7 +237,7 @@ function detectAutoTheme() {
   return mediaTheme.matches?'dark':'light';
 }
 function applyTheme() {
-  const effective=themeMode==='auto'?detectAutoTheme():themeMode;
+  const effective=themeMode==='auto'?detectAutoTheme():themeMode==='system'?(mediaTheme.matches?'dark':'light'):themeMode;
   if(document.documentElement.dataset.theme!==effective)document.documentElement.dataset.theme=effective;
   document.documentElement.dataset.themeMode=themeMode;
   $('theme').value=themeMode;
@@ -235,9 +249,21 @@ $('theme').addEventListener('change',()=>{
 });
 mediaTheme.addEventListener('change',applyTheme);
 document.addEventListener('visibilitychange',applyTheme);
-setInterval(()=>{if(themeMode==='auto'&&!document.hidden)applyTheme();},1000);
+function syncLanguage() {
+  const next=effectiveLanguage();
+  if(next!==language){language=next;translate();}
+}
+setInterval(()=>{
+  if(document.hidden)return;
+  if(themeMode==='auto')applyTheme();
+  if(!saving && languageMode==='auto')syncLanguage();
+},1000);
 applyTheme();
-$('language').addEventListener('change',()=>{language=$('language').value;try{localStorage.setItem('ado-language',language);}catch{}translate();});
+$('language').addEventListener('change',()=>{
+  languageMode=$('language').value;
+  try{localStorage.setItem('ado-language',languageMode);}catch{}
+  syncLanguage();
+});
 $('config-form').addEventListener('input',()=>{clearErrors();markDirty();});
 $('config-form').addEventListener('change',markDirty);
 $('add').addEventListener('click',()=>{
