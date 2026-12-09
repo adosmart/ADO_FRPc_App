@@ -3,7 +3,7 @@ import copy
 import os
 import re
 
-VERSION = '1.0.3'
+VERSION = '1.0.4'
 
 
 def defaults():

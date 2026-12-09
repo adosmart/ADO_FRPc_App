@@ -4,11 +4,11 @@
 <title>ADO Smart Connect</title><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
 <body>
 <header><div class="brand"><span class="brand-logo"><img src="brand.png" alt="ADO"></span><div><strong>ADO Smart Connect</strong><small data-i18n="subtitle">一个连接，管理多个现场服务</small></div></div>
-<div class="preferences"><select id="theme" aria-label="Theme"><option value="auto" data-i18n="themeAuto">自动</option><option value="light" data-i18n="themeLight">白色</option><option value="dark" data-i18n="themeDark">黑色</option></select><select id="language" aria-label="Language"><option value="zh">简体中文</option><option value="zhHant">繁體中文</option><option value="en">English</option></select></div></header>
+<div class="preferences"><select id="theme" aria-label="Theme"><option value="auto" data-i18n="themeAuto">跟随系统</option><option value="light" data-i18n="themeLight">白色</option><option value="dark" data-i18n="themeDark">黑色</option></select><select id="language" aria-label="Language"><option value="zh">简体中文</option><option value="zhHant">繁體中文</option><option value="en">English</option></select></div></header>
 <main>
-<div class="intro"><div><span class="eyebrow">REMOTE ACCESS / 远程连接</span><h1 data-i18n="title">FRPC 远程访问</h1><p data-i18n="intro">官方 FRPC 内核 · 多端口 · 独立域名 · 通过 HA 安全管理</p></div><span class="version" id="version">1.0.3</span></div>
+<div class="intro"><div><span class="eyebrow">REMOTE ACCESS / 远程连接</span><h1 data-i18n="title">FRPC 远程访问</h1><p data-i18n="intro">官方 FRPC 内核 · 多端口 · 独立域名 · 通过 HA 安全管理</p></div><span class="version" id="version">1.0.4</span></div>
 <div id="message" role="status" aria-live="polite" hidden></div>
-<section class="statusbar" aria-label="Connection status"><div><span class="dot" id="dot"></span><strong id="connection">正在读取…</strong></div><span id="count">—</span><button type="button" id="refresh" class="quiet" data-i18n="refresh">刷新状态</button></section>
+<section class="statusbar" aria-label="Connection status"><div><span class="dot" id="dot"></span><strong id="connection">正在读取…</strong></div><span id="count">—</span><button type="button" id="refresh" class="secondary" data-i18n="refresh">刷新状态</button></section>
 <form id="config-form" novalidate>
 <section class="panel"><div class="section-title"><div><h2 data-i18n="serverTitle">服务器连接</h2><p data-i18n="serverNote">连接远端 VPS 的 FRPS，可添加多条本地 HTTP 端口转发。</p></div><span class="tag">TLS</span></div>
 <div class="grid">
@@ -34,8 +34,9 @@
 </form>
 <section class="panel monitoring-panel"><div class="section-title"><div><span class="section-kicker" data-i18n="monitorKicker">连接概览</span><h2 data-i18n="statusTitle">服务状态</h2><p data-i18n="statusNote"></p></div><span class="tag" data-i18n="autoRefresh">自动刷新 · 8 秒</span></div>
 <div id="proxy-status" class="proxy-list"></div>
-<div class="logs-section"><div class="logs-heading"><div><h3 data-i18n="logs">运行日志</h3><p data-i18n="logsNote"></p></div><a class="secondary download-button" href="api/logs/export" download="ado-smart-connect.log" data-i18n="downloadLogs">下载日志</a></div>
+<details class="logs-section"><summary data-i18n="logs">运行日志</summary>
+<div class="logs-heading"><p data-i18n="logsNote"></p><a class="secondary download-button" href="api/logs/export" download="ado-smart-connect.log" data-i18n="downloadLogs">下载日志</a></div>
 <div class="log-toolbar"><label class="log-filter-label"><span data-i18n="logFilter">显示级别</span><select id="log-filter"><option value="all" data-i18n="allLogs">全部级别</option><option value="info" data-i18n="infoLogs">信息及以上</option><option value="warning" data-i18n="warningLogs">警告和错误</option><option value="error" data-i18n="errorLogs">仅错误</option></select></label><span id="log-count" class="note"></span></div>
-<div id="logs" class="log-view" role="log" aria-label="FRPC logs"></div></div></section>
+<div id="logs" class="log-view" role="log" aria-label="FRPC logs"></div></details></section>
 <footer class="info-footer"><div><strong data-i18n="backupTitle">配置与更新</strong><p data-i18n="footer"></p></div><div><strong data-i18n="accessTitle">访问与授权</strong><p data-i18n="tenant"></p></div></footer>
 </main></body></html>
