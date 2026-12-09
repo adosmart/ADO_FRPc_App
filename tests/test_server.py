@@ -39,6 +39,47 @@ class ApiTests(unittest.TestCase):
                       headers=headers)
         return urlopen(req, timeout=5)
 
+    def test_trace_output_redacted_in_memory_and_export(self):
+        import io
+        from types import SimpleNamespace
+        secret = 'test-secret-never-export'
+        child = SimpleNamespace(stdout=io.StringIO(
+            '2026-12-09 12:00:00.123 [I] login success\n'
+            '2026-12-09 12:00:01.123 [T] detail ' + secret + '\n'))
+        self.manager.read_output(child, [secret])
+        exported = self.manager.export_logs().decode()
+        self.assertIn('[I] login success', exported)
+        self.assertIn('[T] detail [REDACTED]', exported)
+        self.assertNotIn(secret, exported)
+        self.assertFalse(self.manager.logs[0].startswith('2026-12-09 12:00:00 2026'))
+        self.assertEqual(len(self.manager.logs), 2)
+
+    def test_log_export_requires_ingress_and_serves_retained_history(self):
+        self.manager.log('[I] connected')
+        with self.assertRaises(HTTPError) as context:
+            self.request('/api/logs/export')
+        self.assertEqual(context.exception.code, 403)
+        context.exception.close()
+        with patch.object(server, 'INGRESS_IP', '127.0.0.1'):
+            with self.request('/api/logs/export') as response:
+                self.assertIn(b'[I] connected', response.read())
+                self.assertIn('text/plain', response.headers['Content-Type'])
+            with self.request('/brand.jpg') as response:
+                self.assertEqual(response.headers['Content-Type'], 'image/jpeg')
+                self.assertTrue(response.read().startswith(b'\xff\xd8'))
+
+    def test_disk_log_rotation_is_bounded_and_export_chronological(self):
+        self.manager.log_handler.maxBytes = 200
+        for i in range(30):
+            self.manager.log('[D] line-%02d abcdefghijklmnopqrstuvwxyz' % i)
+        files = list(self.manager.data.glob('frpc.log*'))
+        self.assertLessEqual(len(files), 3)
+        output = self.manager.export_logs().decode()
+        self.assertIn('line-29', output)
+        numbers = [int(line.split('line-')[1][:2]) for line in output.splitlines()]
+        self.assertEqual(numbers, sorted(numbers))
+        self.assertLessEqual(sum(file.stat().st_size for file in files), 600)
+
     def test_direct_access_rejected(self):
         with self.assertRaises(HTTPError) as context:
             self.request('/api/config')

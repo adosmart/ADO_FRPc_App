@@ -28,6 +28,7 @@ class ConfigTests(unittest.TestCase):
                                        http_user='ops', http_password='password'))
         c = module.make_config(self.o)
         self.assertTrue(c['transport']['tls']['enable'])
+        self.assertEqual(c['log']['level'], 'trace')
         self.assertEqual(c['transport']['tls']['serverName'], 'frps.example.com')
         self.assertEqual(len(c['proxies']), 2)
         self.assertEqual(c['proxies'][1]['httpPassword'], 'password')

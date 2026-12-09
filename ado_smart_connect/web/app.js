@@ -38,6 +38,10 @@ Object.assign(text.en, {
   tenant:'Client identifiers are names only. Domain authorization must be enforced by FRPS.'
 });
 
+Object.assign(text.zh, {monitorKicker:'连接概览',autoRefresh:'自动刷新 · 8 秒',logs:'运行日志',logsNote:'完整级别 · 最新在上 · 页面保留最近 2,000 条，更多记录可下载。',downloadLogs:'下载日志',logFilter:'显示级别',allLogs:'全部级别',infoLogs:'信息及以上',warningLogs:'警告和错误',errorLogs:'仅错误',logLines:'条记录',backupTitle:'配置与更新',accessTitle:'访问与授权',footer:'配置随 Home Assistant 备份保存。通过应用商店更新，已有配置会保留。',tenant:'每台设备使用独立客户端标识；客户身份与域名权限由 FRPS 服务端管理。',statusNote:'查看规则注册情况；公网访问是否正常，请打开对应域名验证。',proxyRunning:'已注册',proxyOffline:'未连接',proxyError:'注册异常',proxyPending:'等待注册',noLogs:'暂无运行日志。保存配置后，将自动记录连接、注册和运行过程。',refreshFailed:'状态暂时无法读取，正在自动重试。'});
+Object.assign(text.zhHant, {monitorKicker:'連線概覽',autoRefresh:'自動更新 · 8 秒',logs:'執行記錄',logsNote:'完整級別 · 最新在上 · 頁面保留最近 2,000 條，更多記錄可下載。',downloadLogs:'下載記錄',logFilter:'顯示級別',allLogs:'全部級別',infoLogs:'資訊及以上',warningLogs:'警告與錯誤',errorLogs:'僅錯誤',logLines:'條記錄',backupTitle:'設定與更新',accessTitle:'存取與授權',footer:'設定隨 Home Assistant 備份儲存。透過應用程式商店更新，保留既有設定。',tenant:'每台裝置使用獨立識別碼；客戶身分與網域權限由 FRPS 伺服器管理。',statusNote:'查看規則註冊情況；公開存取是否正常，請開啟對應網域驗證。',proxyRunning:'已註冊',proxyOffline:'未連線',proxyError:'註冊異常',proxyPending:'等待註冊',noLogs:'暫無執行記錄。儲存設定後會自動記錄連線、註冊與執行過程。',refreshFailed:'暫時無法讀取狀態，正在自動重試。'});
+Object.assign(text.en, {monitorKicker:'CONNECTION OVERVIEW',autoRefresh:'Auto refresh · 8s',logs:'Runtime logs',logsNote:'All levels · Newest first · Latest 2,000 lines shown. Download for more history.',downloadLogs:'Download logs',logFilter:'Log level',allLogs:'All levels',infoLogs:'Info and above',warningLogs:'Warnings and errors',errorLogs:'Errors only',logLines:'lines',backupTitle:'Configuration & updates',accessTitle:'Access & authorization',footer:'Configuration is included in Home Assistant backups and preserved when updating through the app store.',tenant:'Use a separate identifier per device. Client identity and domain permissions are managed on FRPS.',statusNote:'Registration is shown here. Open each public domain to verify access.',proxyRunning:'Registered',proxyOffline:'Disconnected',proxyError:'Registration error',proxyPending:'Awaiting registration',noLogs:'No runtime logs yet. Save your configuration to record connection, registration and runtime events.',refreshFailed:'Status temporarily unavailable. Retrying automatically.'});
+
 const validationText = {
   zh: {required:'请填写此字段，且不要包含控制字符。',port:'请输入 1–65535 的整数端口。',identifier:'使用字母（可大写）、数字、空格、下划线或连字符，以字母或数字开头，最长 40 字符。',host:'只填写 IP 或主机名，不带协议、路径或空格。',host_port:'请把端口填写在单独的端口栏。',domain:'请填写完整域名，不带 https:// 或路径。',duplicate_name:'此服务名称已被另一条启用的规则使用。',duplicate_domain:'此域名已被另一条启用的规则使用。',enabled:'请至少启用一个服务。',auth:'请选择有效的访问认证方式。',ca:'请粘贴可信 CA 证书，或指定 /ssl 内已存在的 CA 文件。',ca_pem:'请输入有效的 PEM 格式 CA 公共证书。',private_key:'这里只需要公共证书，请勿粘贴私钥。',frpc_check:'FRPC 配置检查未通过，请检查证书、服务规则和参数。',invalid:'配置无效，请检查填写内容。'},
   zhHant: {required:'請填寫此欄位，且不要包含控制字元。',port:'請輸入 1–65535 的整數連接埠。',identifier:'使用字母（可大寫）、數字、空格、底線或連字號，以字母或數字開頭，最長 40 字元。',host:'只填寫 IP 或主機名稱，不帶協定、路徑或空格。',host_port:'請將連接埠填寫在獨立的連接埠欄位。',domain:'請填寫完整網域，不帶 https:// 或路徑。',duplicate_name:'此服務名稱已由另一條啟用的規則使用。',duplicate_domain:'此網域已由另一條啟用的規則使用。',enabled:'請至少啟用一個服務。',auth:'請選擇有效的存取驗證方式。',ca:'請貼上可信 CA 憑證，或指定 /ssl 內已存在的 CA 檔案。',ca_pem:'請輸入有效 PEM 格式的 CA 公開憑證。',private_key:'此處只需公開憑證，請勿貼上私密金鑰。',frpc_check:'FRPC 設定檢查未通過，請檢查憑證、服務規則與參數。',invalid:'設定無效，請檢查填寫內容。'},
@@ -136,7 +140,7 @@ function render(config) {
   loading=false; $('save').disabled=false; $('dirty').textContent=t(dirty?'unsaved':'saved');
 }
 async function api(route, options) {
-  const response=await fetch(route,{cache:'no-store',...options});
+  const response=await fetch(route,{cache:'no-store',signal:AbortSignal.timeout(12000),...options});
   let data; try {data=await response.json();} catch {throw new Error(t('failed'));}
   if(!response.ok) {const error=new Error(t('failed'));error.validation=data;throw error;} return data;
 }
@@ -146,24 +150,47 @@ function displayStatus(data) {
   $('dot').className='dot '+(registered?'online':data.configured?'wait':'');
   $('count').textContent=registered+' / '+(current?.services || []).filter(s=>s.enabled).length+' '+t('count');
   $('version').textContent='UI '+data.app_version+' / FRPC '+data.frp_version;
+  $('proxy-status').classList.remove('stale');
   $('proxy-status').replaceChildren();
-  if(!proxies.length) $('proxy-status').append(node('p','note',data.problem || t('empty')));
-  for(const p of proxies) { const row=node('div','proxy-row');row.append(node('strong','',p.name),node('span','',p.status));$('proxy-status').append(row); }
-  const logBox=$('logs');
-  const previous=logBox.scrollTop;
-  const follow=previous<4;
-  const lines=[...(data.logs || [])].reverse();
-  logBox.replaceChildren();
-  for(const line of lines) {
+  if(!proxies.length) $('proxy-status').append(node('p','empty-state',t('empty')));
+  for(const p of proxies) {
+    const row=node('div','proxy-card'), info=node('div','proxy-info');
+    const service=(current?.services || []).find(s=>s.name===p.name);
+    info.append(node('strong','proxy-name',p.name));
+    const target=service ? service.domain+' → '+service.local_host+':'+service.local_port : [p.remote_addr,p.local_addr].filter(Boolean).join(' → ');
+    if(target)info.append(node('span','proxy-route',target));
+    const state=p.status==='running'?'running':p.status==='start error'?'error':p.status==='closed'?'offline':'pending';
+    const badge=node('span','proxy-badge '+state);
+    badge.append(node('span','state-dot'),document.createTextNode(t({running:'proxyRunning',error:'proxyError',offline:'proxyOffline',pending:'proxyPending'}[state])));
+    row.append(info,badge);$('proxy-status').append(row);
+  }
+  displayLogs(data.logs || []);
+}
+function displayLogs(logs) {
+  const logBox=$('logs'), previous=logBox.scrollTop, follow=previous<4;
+  const filter=$('log-filter').value;
+  const ranks={trace:0,debug:0,info:1,warning:2,error:3};
+  const minimum={all:0,info:1,warning:2,error:3}[filter] ?? 0;
+  logBox.replaceChildren();let shown=0;
+  for(const line of [...logs].reverse()) {
     const level=/\[(?:E|ERROR|FATAL)\]|\bERROR\b/.test(line)?'error':
       /\[(?:W|WARN|WARNING)\]|\bWARNING\b/.test(line)?'warning':
-      /\[(?:D|DEBUG|T|TRACE)\]/.test(line)?'debug':'info';
-    logBox.append(node('div','log-line log-'+level,line));
+      /\[(?:T|TRACE)\]/.test(line)?'trace':/\[(?:D|DEBUG)\]/.test(line)?'debug':'info';
+    if(ranks[level]<minimum)continue;
+    logBox.append(node('div','log-line log-'+level,line));shown++;
   }
-  if(!lines.length)logBox.textContent='—';
+  if(!shown)logBox.append(node('p','empty-state',t('noLogs')));
+  $('log-count').textContent=shown+' / '+logs.length+' '+t('logLines');
   logBox.scrollTop=follow?0:previous;
 }
-async function refresh() { try {displayStatus(await api('api/status'));} catch(error) {$('connection').textContent=t('refreshFailed');$('dot').className='dot wait';} }
+let refreshing=false;
+async function refresh() {
+  if(refreshing)return;refreshing=true;
+  try {displayStatus(await api('api/status'));}
+  catch(error) {$('connection').textContent=t('refreshFailed');$('dot').className='dot wait';$('count').textContent='—';$('proxy-status').classList.add('stale');}
+  finally {refreshing=false;}
+}
+$('log-filter').addEventListener('change',()=>displayLogs(lastStatus?.logs || []));
 async function load() { const result=await api('api/config');csrf=result.csrf;render(result.config); }
 function translate() {
   document.documentElement.lang=language==='zhHant'?'zh-Hant':language==='zh'?'zh-Hans':'en';

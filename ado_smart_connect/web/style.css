@@ -23,3 +23,17 @@ input:disabled,select:disabled,textarea:disabled{opacity:.65}
 .toggle input[type=checkbox]:checked::before{transform:translateX(18px)}
 .toggle input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(prefers-reduced-motion:reduce){.toggle input[type=checkbox],.toggle input[type=checkbox]::before{transition:none}}
+
+.brand-logo{width:112px;height:44px;border-radius:9px;background:#fff;position:relative;overflow:hidden;flex-shrink:0;border:1px solid #ddd}
+.brand-logo img{position:absolute;width:150px;height:150px;max-width:none;left:50%;top:50%;transform:translate(-50%,-50%)}
+.section-kicker{display:block;color:var(--accent);font-size:11px;font-weight:700;letter-spacing:1px;margin-bottom:5px}
+.monitoring-panel .section-title{margin-bottom:18px}.proxy-list{display:grid;gap:10px}.proxy-list.stale{opacity:.5}
+.proxy-card{display:flex;justify-content:space-between;align-items:center;gap:20px;border:1px solid var(--line);border-radius:12px;padding:17px 18px;background:var(--bg)}
+.proxy-info{display:flex;flex-direction:column;gap:5px;min-width:0}.proxy-name{font-size:14px;overflow-wrap:anywhere}.proxy-route{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.proxy-badge{display:inline-flex;align-items:center;gap:7px;flex-shrink:0;padding:5px 11px;border-radius:30px;font-size:12px;color:var(--muted);background:var(--panel);border:1px solid var(--line)}
+.state-dot{width:7px;height:7px;border-radius:50%;background:currentColor}.proxy-badge.running{color:var(--accent);background:var(--soft);border-color:transparent}.proxy-badge.error{color:var(--error)}
+.logs-section{margin-top:26px;padding-top:24px;border-top:1px solid var(--line)}.logs-heading{display:flex;justify-content:space-between;align-items:center;gap:16px}.logs-heading h3{font-size:16px;margin:0}.logs-heading p{font-size:12px;margin-top:4px}
+.download-button{display:inline-flex;align-items:center;text-decoration:none;padding:8px 13px;border:1px solid var(--line);border-radius:8px;font-size:12px;font-weight:600;white-space:nowrap}
+.log-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}.log-filter-label{display:flex;flex-direction:row;align-items:center;gap:10px;font-size:12px;font-weight:400;color:var(--muted)}.log-filter-label select{padding:6px 10px;font-size:12px}.log-toolbar .note{font-size:12px;margin:0}.log-view{min-height:120px;max-height:460px;font-size:13px;line-height:1.7}.log-trace{color:var(--muted);opacity:.8}.empty-state{padding:14px 0;font-size:13px;color:var(--muted)}
+.info-footer{display:grid;grid-template-columns:1fr 1fr;gap:24px;text-align:left;border-top:1px solid var(--line);padding-top:22px;margin-top:26px}.info-footer strong{font-size:12px;font-weight:600;color:var(--ink)}.info-footer p{font-size:12px;line-height:1.8;margin-top:5px}
+@media(max-width:700px){.brand-logo{width:90px;height:38px}.brand-logo img{width:125px;height:125px}.brand strong{font-size:14px}.monitoring-panel .section-title{flex-wrap:wrap}.proxy-card{align-items:flex-start;padding:14px;gap:12px}.proxy-badge{padding:4px 8px}.logs-heading{align-items:flex-start}.info-footer{grid-template-columns:1fr;gap:16px}.log-toolbar{flex-wrap:wrap}.log-view{font-size:12px;padding:10px}}

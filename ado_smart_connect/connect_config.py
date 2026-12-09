@@ -3,7 +3,7 @@ import copy
 import os
 import re
 
-VERSION = '1.0.1'
+VERSION = '1.0.2'
 
 
 def defaults():
@@ -77,7 +77,7 @@ def make_config(o, ca_override=None):
         'user': customer, 'loginFailExit': False,
         'auth': {'method': 'token', 'token': required(o.get('token'), 'Token')},
         'transport': {'tls': tls},
-        'log': {'to': 'console', 'level': 'warn', 'disablePrintColor': True},
+        'log': {'to': 'console', 'level': 'trace', 'disablePrintColor': True},
         'proxies': [],
     }
     services = o.get('services')

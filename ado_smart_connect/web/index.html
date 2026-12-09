@@ -3,10 +3,10 @@
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ADO Smart Connect</title><link rel="stylesheet" href="style.css"><script src="app.js" defer></script></head>
 <body>
-<header><div class="brand"><span class="mark">A</span><div><strong>ADO Smart Connect</strong><small data-i18n="subtitle">一个连接，管理多个现场服务</small></div></div>
+<header><div class="brand"><span class="brand-logo"><img src="brand.jpg" alt="ADO"></span><div><strong>ADO Smart Connect</strong><small data-i18n="subtitle">一个连接，管理多个现场服务</small></div></div>
 <div class="preferences"><select id="theme" aria-label="Theme"><option value="auto" data-i18n="themeAuto">自动</option><option value="light" data-i18n="themeLight">白色</option><option value="dark" data-i18n="themeDark">黑色</option></select><select id="language" aria-label="Language"><option value="zh">简体中文</option><option value="zhHant">繁體中文</option><option value="en">English</option></select></div></header>
 <main>
-<div class="intro"><div><span class="eyebrow">REMOTE ACCESS / 远程连接</span><h1 data-i18n="title">FRPC 远程访问</h1><p data-i18n="intro">官方 FRPC 内核 · 多端口 · 独立域名 · 通过 HA 安全管理</p></div><span class="version" id="version">1.0.1</span></div>
+<div class="intro"><div><span class="eyebrow">REMOTE ACCESS / 远程连接</span><h1 data-i18n="title">FRPC 远程访问</h1><p data-i18n="intro">官方 FRPC 内核 · 多端口 · 独立域名 · 通过 HA 安全管理</p></div><span class="version" id="version">1.0.2</span></div>
 <div id="message" role="status" aria-live="polite" hidden></div>
 <section class="statusbar" aria-label="Connection status"><div><span class="dot" id="dot"></span><strong id="connection">正在读取…</strong></div><span id="count">—</span><button type="button" id="refresh" class="quiet" data-i18n="refresh">刷新状态</button></section>
 <form id="config-form" novalidate>
@@ -32,7 +32,10 @@
 <div id="services"></div><p class="note" data-i18n="httpOnly">本版本转发 HTTP 上游。本地 HTTPS、MQTT、SSH、RTSP 需要其他代理方案。</p></section>
 <div class="savebar"><span id="dirty" data-i18n="saved">配置已同步</span><button type="submit" id="save" disabled data-i18n="save">保存并重新连接</button></div>
 </form>
-<section class="panel"><div class="section-title"><div><h2 data-i18n="statusTitle">服务状态</h2><p data-i18n="statusNote">注册成功不代表本地服务或公网证书正常，仍需打开域名测试。</p></div></div><div id="proxy-status" class="proxy-list"></div>
-<details><summary data-i18n="logs">最近运行日志</summary><div id="logs" class="log-view" role="log" aria-label="FRPC logs"></div></details></section>
-<footer><span data-i18n="footer">配置随 HA 备份保存。应用与 FRPC 内核通过应用商店版本更新。</span><p data-i18n="tenant">客户端标识只是名称。多客户域名授权必须在 FRPS 服务端配置。</p></footer>
+<section class="panel monitoring-panel"><div class="section-title"><div><span class="section-kicker" data-i18n="monitorKicker">连接概览</span><h2 data-i18n="statusTitle">服务状态</h2><p data-i18n="statusNote"></p></div><span class="tag" data-i18n="autoRefresh">自动刷新 · 8 秒</span></div>
+<div id="proxy-status" class="proxy-list"></div>
+<div class="logs-section"><div class="logs-heading"><div><h3 data-i18n="logs">运行日志</h3><p data-i18n="logsNote"></p></div><a class="secondary download-button" href="api/logs/export" download="ado-smart-connect.log" data-i18n="downloadLogs">下载日志</a></div>
+<div class="log-toolbar"><label class="log-filter-label"><span data-i18n="logFilter">显示级别</span><select id="log-filter"><option value="all" data-i18n="allLogs">全部级别</option><option value="info" data-i18n="infoLogs">信息及以上</option><option value="warning" data-i18n="warningLogs">警告和错误</option><option value="error" data-i18n="errorLogs">仅错误</option></select></label><span id="log-count" class="note"></span></div>
+<div id="logs" class="log-view" role="log" aria-label="FRPC logs"></div></div></section>
+<footer class="info-footer"><div><strong data-i18n="backupTitle">配置与更新</strong><p data-i18n="footer"></p></div><div><strong data-i18n="accessTitle">访问与授权</strong><p data-i18n="tenant"></p></div></footer>
 </main></body></html>

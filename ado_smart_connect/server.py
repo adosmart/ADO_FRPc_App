@@ -5,6 +5,9 @@ from collections import deque
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import logging
+from logging.handlers import RotatingFileHandler
+import re
 import os
 from pathlib import Path
 import secrets
@@ -75,10 +78,16 @@ class Manager:
         self.lock = threading.RLock()
         self.stop_event = threading.Event()
         self.thread = None
+        self.readers = set()
+        self.logging_closed = False
         self.child = None
         self.runtime = None
         self.options = defaults()
-        self.logs = deque(maxlen=100)
+        self.logs = deque(maxlen=2000)
+        self.log_path = self.data / 'frpc.log'
+        self.log_handler = RotatingFileHandler(self.log_path, maxBytes=2 * 1024 * 1024,
+                                              backupCount=2, encoding='utf-8', delay=True)
+        self.log_handler.setFormatter(logging.Formatter('%(message)s'))
         self.problem = ''
         self.next_start = 0
         self.backoff = 1
@@ -113,7 +122,22 @@ class Manager:
                 self.problem = '已有配置无法加载。请在界面重新填写并保存，原文件保留。'
 
     def log(self, message):
-        self.logs.append(time.strftime('%Y-%m-%d %H:%M:%S ') + message[:2000])
+        # Keep FRPC's original timestamp; app messages receive one here.
+        line = message[:8000]
+        if not re.match(r'^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}', line):
+            line = time.strftime('%Y-%m-%d %H:%M:%S ') + line
+        with self.lock:
+            self.logs.append(line)
+            if self.logging_closed:
+                return
+            self.log_handler.handle(logging.LogRecord('frpc', logging.INFO, '', 0, line, (), None))
+
+    def export_logs(self):
+        with self.lock:
+            self.log_handler.flush()
+            return b''.join(path.read_bytes() for path in
+                            [Path(str(self.log_path) + '.2'), Path(str(self.log_path) + '.1'), self.log_path]
+                            if path.exists())
 
     def prepare(self, options):
         folder = Path(tempfile.mkdtemp(prefix='ado-frpc-'))
@@ -186,6 +210,8 @@ class Manager:
                     self.log(line.rstrip())
         finally:
             child.stdout.close()
+            with self.lock:
+                self.readers.discard(threading.current_thread())
 
     def loop(self):
         while not self.stop_event.wait(0.5):
@@ -215,8 +241,9 @@ class Manager:
                     protected = [self.options['token'], self.admin_password]
                     protected += [s.get('http_password', '') for s in self.options['services']]
                     protected = sorted(set(filter(None, protected)), key=len, reverse=True)
-                    threading.Thread(target=self.read_output, args=(self.child, protected),
-                                     daemon=True).start()
+                    reader = threading.Thread(target=self.read_output, args=(self.child, protected), daemon=True)
+                    self.readers.add(reader)
+                    reader.start()
                     self.log('FRPC 进程已启动，等待服务注册。')
                 except OSError:
                     self.problem = '无法启动 FRPC。'
@@ -234,6 +261,12 @@ class Manager:
             self.stop_child()
             if self.runtime:
                 shutil.rmtree(self.runtime, ignore_errors=True)
+            readers = list(self.readers)
+        for reader in readers:
+            reader.join(timeout=3)
+        with self.lock:
+            self.logging_closed = True
+            self.log_handler.close()
 
     def status(self):
         with self.lock:
@@ -306,11 +339,13 @@ class Handler(BaseHTTPRequestHandler):
                                      csrf=self.manager.csrf))
         elif route == '/api/status':
             self.reply(200, self.manager.status())
-        elif route in ('/', '/index.html', '/app.js', '/style.css'):
+        elif route == '/api/logs/export':
+            self.send_bytes(200, self.manager.export_logs(), 'text/plain; charset=utf-8')
+        elif route in ('/', '/index.html', '/app.js', '/style.css', '/brand.jpg'):
             name = 'index.html' if route == '/' else route.lstrip('/')
             mime = {'index.html': 'text/html; charset=utf-8',
                     'app.js': 'text/javascript; charset=utf-8',
-                    'style.css': 'text/css; charset=utf-8'}[name]
+                    'style.css': 'text/css; charset=utf-8', 'brand.jpg': 'image/jpeg'}[name]
             self.send_bytes(200, (WEB / name).read_bytes(), mime)
         else:
             self.reply(404, {'error': 'Not found'})

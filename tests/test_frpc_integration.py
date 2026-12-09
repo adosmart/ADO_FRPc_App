@@ -174,6 +174,7 @@ class FrpcIntegration(unittest.TestCase):
                 self.assertEqual(response.read(), b'ado-forwarding-ok')
             generated = json.loads((manager.runtime / 'frpc.json').read_text())
             self.assertEqual(generated['transport']['tls'], {'enable': True})
+            manager.close()
 
 
 if __name__ == '__main__':
