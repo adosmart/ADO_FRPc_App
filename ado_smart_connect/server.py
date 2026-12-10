@@ -285,7 +285,8 @@ class Manager:
                 # Do not pass through the FRPC config/admin API or raw error strings.
                 result['proxies'] = [
                     {key: row.get(key, '') for key in ('name', 'status', 'local_addr', 'remote_addr')}
-                    for row in statuses.get('http', []) if isinstance(row, dict)]
+                    for kind in ('http', 'tcp', 'udp')
+                    for row in statuses.get(kind, []) if isinstance(row, dict)]
             except (URLError, OSError, ValueError, TypeError, AttributeError):
                 pass
         return result

@@ -5,6 +5,8 @@ import json
 import os
 from pathlib import Path
 import socket
+import socketserver
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -161,10 +163,37 @@ class FrpcIntegration(unittest.TestCase):
                            server_port=server_port, token='test-generated-cert', tls_verify=False)
             options['services'][0].update(name='web', local_host='127.0.0.1',
                 local_port=backend.server_port, domain='web.example.test', auth_mode='service_login')
+            https = ThreadingHTTPServer(('127.0.0.1', 0), Backend)
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(directory / 'ca.pem', directory / 'key.pem')
+            https.socket = tls.wrap_socket(https.socket, server_side=True)
+            threading.Thread(target=https.serve_forever, daemon=True).start()
+            self.addCleanup(https.server_close)
+            self.addCleanup(https.shutdown)
+            tcp_port = free_port()
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp_socket:
+                udp_socket.bind(('127.0.0.1', 0))
+                udp_port = udp_socket.getsockname()[1]
+
+            class Echo(socketserver.BaseRequestHandler):
+                def handle(self):
+                    data, sock = self.request
+                    sock.sendto(data, self.client_address)
+
+            udp = socketserver.UDPServer(('127.0.0.1', 0), Echo)
+            threading.Thread(target=udp.serve_forever, daemon=True).start()
+            self.addCleanup(udp.server_close)
+            self.addCleanup(udp.shutdown)
+            options['services'] += [
+                dict(id='raw', name='Raw TCP', enabled=True, proxy_type='tcp',
+                     local_host='127.0.0.1', local_port=https.server_port, remote_port=tcp_port),
+                dict(id='datagram', name='UDP Echo', enabled=True, proxy_type='udp',
+                     local_host='127.0.0.1', local_port=udp.server_address[1], remote_port=udp_port),
+            ]
             manager.save(options)
             deadline = time.monotonic() + 20
             while time.monotonic() < deadline:
-                if any(p['status'] == 'running' for p in manager.status()['proxies']):
+                if sum(p['status'] == 'running' for p in manager.status()['proxies']) == 3:
                     break
                 time.sleep(0.3)
             else:
@@ -172,6 +201,13 @@ class FrpcIntegration(unittest.TestCase):
             request = Request(f'http://127.0.0.1:{vhost_port}/', headers={'Host': 'web.example.test'})
             with urlopen(request, timeout=5) as response:
                 self.assertEqual(response.read(), b'ado-forwarding-ok')
+            context = ssl.create_default_context(cafile=str(directory / 'ca.pem'))
+            with urlopen(f'https://localhost:{tcp_port}/', context=context, timeout=5) as response:
+                self.assertEqual(response.read(), b'ado-forwarding-ok')
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client:
+                client.settimeout(5)
+                client.sendto(b'ado-udp', ('127.0.0.1', udp_port))
+                self.assertEqual(client.recv(1024), b'ado-udp')
             generated = json.loads((manager.runtime / 'frpc.json').read_text())
             self.assertEqual(generated['transport']['tls'], {'enable': True})
             manager.close()

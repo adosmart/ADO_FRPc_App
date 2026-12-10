@@ -50,6 +50,16 @@ const validationText = {
 Object.assign(text.zh,{identifierHint:'发给 FRPS，用作代理名称前缀；每台设备建议使用不同标识。支持大写和空格。',nameHint:'用于 FRPS 代理命名，支持大写和空格；修改后会重新注册。'});
 Object.assign(text.zhHant,{identifierHint:'傳送至 FRPS，作為代理名稱前綴；建議每台裝置使用不同識別碼。支援大寫與空格。',nameHint:'用於 FRPS 代理命名，支援大寫與空格；修改後會重新註冊。'});
 Object.assign(text.en,{identifierHint:'Sent to FRPS as the proxy name prefix. Use a different identifier per device. Uppercase and spaces are supported.',nameHint:'Used in the FRPS proxy name. Uppercase and spaces are supported; changing it re-registers the proxy.'});
+for(const [lang, labels] of Object.entries({
+  zh:['代理类型','本地端口','FRPS 远程端口','同类型的远程端口已被使用。','请选择代理类型。','HTTP 按域名转发，TCP / UDP 按远程端口转发。','TCP 可透传 HTTPS，使用目标服务已有的证书。'],
+  zhHant:['代理類型','本地連接埠','FRPS 遠端連接埠','同類型的遠端連接埠已被使用。','請選擇代理類型。','HTTP 按網域轉發，TCP / UDP 按遠端連接埠轉發。','TCP 可透傳 HTTPS，使用目標服務現有的憑證。'],
+  en:['Proxy type','Local port','FRPS remote port','This remote port is already used by the same protocol.','Select a proxy type.','HTTP routes by domain. TCP and UDP route by remote port.','TCP passes HTTPS through using the target service certificate.']
+})) {
+  const [proxyType,localTransportPort,remotePort,duplicate_remote_port,proxy_type,servicesNote,httpOnly]=labels;
+  Object.assign(text[lang],{proxyType,localTransportPort,remotePort,servicesNote,httpOnly});
+  Object.assign(validationText[lang],{duplicate_remote_port,proxy_type});
+}
+
 let fieldErrors=[], notice=null;
 function clearErrors() {
   fieldErrors=[];
@@ -57,7 +67,7 @@ function clearErrors() {
   document.querySelectorAll('[aria-invalid]').forEach(n=>{n.removeAttribute('aria-invalid');n.removeAttribute('aria-describedby');});
 }
 function errorTarget(error) {
-  const names={name:'name',local_host:'localHost',local_port:'localPort',domain:'domain',auth_mode:'auth',http_user:'user',http_password:'password'};
+  const names={name:'name',local_host:'localHost',local_port:'localPort',remote_port:'remotePort',proxy_type:'proxyType',domain:'domain',auth_mode:'auth',http_user:'user',http_password:'password'};
   if(Number.isInteger(error.service_index)) return cards[error.service_index]?.fields[names[error.field]];
   return $(error.field);
 }
@@ -80,7 +90,7 @@ function validate(payload) {
   document.querySelectorAll('#config-form input,#config-form textarea,#config-form select').forEach(input=>{
     if(input.closest('[hidden]'))return;
     const service_index=cards.findIndex(c=>c.article.contains(input));
-    const map={localHost:'local_host',localPort:'local_port',auth:'auth_mode',user:'http_user',password:'http_password'};
+    const map={localHost:'local_host',localPort:'local_port',remotePort:'remote_port',proxyType:'proxy_type',auth:'auth_mode',user:'http_user',password:'http_password'};
     const field=input.id || map[input.dataset.field] || input.dataset.field;
     const value=input.value;
     if(input.required && (!value.trim() || /[\x00-\x1f\x7f]/.test(value))) errors.push({code:'required',field,service_index:service_index<0?null:service_index});
@@ -130,17 +140,37 @@ function card(service) {
   for (const [value,key] of [['basic','basic'],['service_login','serviceLogin']]) { const option=node('option','',t(key)); option.value=value; auth.append(option); }
   auth.value=service.auth_mode || (service.name==='ha'?'service_login':'basic'); authLabel.append(auth); grid.append(authLabel);
   const authGrid=node('div','auth-grid'); const user=field(authGrid,'user',service.http_user), password=field(authGrid,'password',service.http_password,'password');
-  password.placeholder=t(service.password_saved?'keep':'firstSecret'); article.append(authGrid,node('p','auth-note',t('authNote')));
+  const typeLabel=node('label');
+  typeLabel.append(node('span','',t('proxyType')));
+  const proxyType=node('select');
+  proxyType.dataset.field='proxyType';
+  for(const kind of ['http','tcp','udp']) {
+    const option=node('option','',kind.toUpperCase());
+    option.value=kind;
+    proxyType.append(option);
+  }
+  proxyType.value=service.proxy_type || 'http';
+  typeLabel.append(proxyType);
+  grid.append(typeLabel);
+  const remotePort=field(grid,'remotePort',service.remote_port,'number');
+  const authNote=node('p','auth-note',t('authNote'));
+  password.placeholder=t(service.password_saved?'keep':'firstSecret'); article.append(authGrid,authNote);
   function update() {
-    authGrid.hidden=auth.value!=='basic';
-    for(const input of [name,host,port,domain]) input.required=enabled.checked;
-    user.required=enabled.checked&&auth.value==='basic';
-    password.required=enabled.checked&&auth.value==='basic'&&!service.password_saved;
+    const http=proxyType.value==='http';
+    domain.parentElement.hidden=authLabel.hidden=authNote.hidden=!http;
+    remotePort.parentElement.hidden=http;
+    port.parentElement.firstElementChild.textContent=t(http?'localPort':'localTransportPort');
+    authGrid.hidden=!http || auth.value!=='basic';
+    for(const input of [name,host,port]) input.required=enabled.checked;
+    domain.required=enabled.checked && http;
+    remotePort.required=enabled.checked && !http;
+    user.required=http&&enabled.checked&&auth.value==='basic';
+    password.required=http&&enabled.checked&&auth.value==='basic'&&!service.password_saved;
 
   }
   article.addEventListener('input',()=>{update();markDirty();});
   article.addEventListener('change',()=>{update();markDirty();});
-  const item={article,fields:{name,localHost:host,localPort:port,domain,auth,user,password},read:()=>({id:service.id || service.name,name:name.value.trim(),enabled:enabled.checked,local_host:host.value.trim(),local_port:port.value===''?null:Number(port.value),domain:domain.value.trim(),auth_mode:auth.value,http_user:user.value,http_password:password.value,password_saved:!!service.password_saved})};
+  const item={article,fields:{name,localHost:host,localPort:port,remotePort,proxyType,domain,auth,user,password},read:()=>({id:service.id || service.name,name:name.value.trim(),enabled:enabled.checked,local_host:host.value.trim(),local_port:port.value===''?null:Number(port.value),proxy_type:proxyType.value,remote_port:remotePort.value===''?null:Number(remotePort.value),domain:domain.value.trim(),auth_mode:auth.value,http_user:user.value,http_password:password.value,password_saved:!!service.password_saved})};
   remove.addEventListener('click',()=>{if(confirm(t('confirmDelete'))) { cards=cards.filter(x=>x!==item); article.remove();clearErrors();markDirty(); }});
   update();cards.push(item);$('services').append(article);
 }
@@ -171,7 +201,7 @@ function displayStatus(data) {
     const row=node('div','proxy-card'), info=node('div','proxy-info');
     const service=(current?.services || []).find(s=>s.name===p.name);
     info.append(node('strong','proxy-name',p.name));
-    const target=service ? service.domain+' → '+service.local_host+':'+service.local_port : [p.remote_addr,p.local_addr].filter(Boolean).join(' → ');
+    const target=service ? ((service.proxy_type || 'http')==='http'?service.domain:service.proxy_type.toUpperCase()+' :'+service.remote_port)+' → '+service.local_host+':'+service.local_port : [p.remote_addr,p.local_addr].filter(Boolean).join(' → ');
     if(target)info.append(node('span','proxy-route',target));
     const state=p.status==='running'?'running':p.status==='start error'?'error':p.status==='closed'?'offline':'pending';
     const badge=node('span','proxy-badge '+state);

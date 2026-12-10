@@ -3,7 +3,7 @@ import copy
 import os
 import re
 
-VERSION = '1.0.7'
+VERSION = '1.0.8'
 
 
 def defaults():
@@ -83,7 +83,7 @@ def make_config(o, ca_override=None):
     services = o.get('services')
     if not isinstance(services, list) or len(services) > 50:
         raise ValueError('服务列表格式错误，最多 50 条。')
-    names, domains, ids = set(), set(), set()
+    names, domains, ids, endpoints = set(), set(), set(), set()
     for service_index, s in enumerate(services):
         try:
             if not isinstance(s, dict) or type(s.get('enabled')) is not bool:
@@ -95,9 +95,24 @@ def make_config(o, ca_override=None):
             if not s['enabled']:
                 continue
             name = required(s.get('name'), '服务名称')
-            domain = required(s.get('domain'), '服务域名').lower()
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _-]{0,39}', name):
                 raise ValidationError('identifier', 'name')
+            kind = s.get('proxy_type', 'http')
+            if kind not in ('http', 'tcp', 'udp'):
+                raise ValidationError('proxy_type', 'proxy_type')
+            if kind != 'http':
+                if name in names:
+                    raise ValidationError('duplicate_name', 'name')
+                remote = port(s.get('remote_port'), 'remote_port')
+                if (kind, remote) in endpoints:
+                    raise ValidationError('duplicate_remote_port', 'remote_port')
+                config['proxies'].append(dict(
+                    name=name, type=kind, localIP=host(s.get('local_host'), '本地地址'),
+                    localPort=port(s.get('local_port'), 'local_port'), remotePort=remote))
+                names.add(name)
+                endpoints.add((kind, remote))
+                continue
+            domain = required(s.get('domain'), '服务域名').lower()
             if len(domain) > 253 or len(domain.split('.')) < 2 or any(
                 not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', x)
                 for x in domain.split('.')

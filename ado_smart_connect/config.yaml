@@ -1,5 +1,5 @@
 name: ADO Smart Connect
-version: "1.0.7"
+version: "1.0.8"
 slug: ado_smart_connect
 description: 多服务远程访问客户端，支持独立域名、TLS 加密与网页管理
 arch: [aarch64, amd64]
