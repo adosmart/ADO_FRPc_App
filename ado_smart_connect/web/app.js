@@ -144,8 +144,8 @@ function card(service) {
   typeLabel.append(node('span','',t('proxyType')));
   const proxyType=node('select');
   proxyType.dataset.field='proxyType';
-  for(const kind of ['http','tcp','udp']) {
-    const option=node('option','',kind.toUpperCase());
+  for(const kind of ['http','tcp','udp','tcp_udp']) {
+    const option=node('option','',kind==='tcp_udp'?'TCP + UDP':kind.toUpperCase());
     option.value=kind;
     proxyType.append(option);
   }
@@ -192,16 +192,21 @@ function displayStatus(data) {
   lastStatus=data; const proxies=data.proxies || [], registered=proxies.filter(p=>p.status==='running').length;
   $('connection').textContent=t(!data.configured?'notConfigured':registered?'online':data.process_running?'running':'offline');
   $('dot').className='dot '+(registered?'online':data.configured?'wait':'');
-  $('count').textContent=registered+' / '+(current?.services || []).filter(s=>s.enabled).length+' '+t('count');
+  const services=current?.services || [];
+  const enabledCount=services.reduce((count,s)=>count+(s.enabled?(s.proxy_type==='tcp_udp'?2:1):0),0);
+  $('count').textContent=registered+' / '+enabledCount+' '+t('count');
   $('version').textContent='UI '+data.app_version+' / FRPC '+data.frp_version;
   $('proxy-status').classList.remove('stale');
   $('proxy-status').replaceChildren();
   if(!proxies.length) $('proxy-status').append(node('p','empty-state',t('empty')));
   for(const p of proxies) {
     const row=node('div','proxy-card'), info=node('div','proxy-info');
-    const service=(current?.services || []).find(s=>s.name===p.name);
+    const combined=services.find(s=>s.enabled && s.proxy_type==='tcp_udp' &&
+      (p.name===s.name+'-tcp' || p.name===s.name+'-udp'));
+    const service=combined || services.find(s=>s.name===p.name);
+    const protocol=combined?p.name.slice(-3):(service?.proxy_type || 'http');
     info.append(node('strong','proxy-name',p.name));
-    const target=service ? ((service.proxy_type || 'http')==='http'?service.domain:service.proxy_type.toUpperCase()+' :'+service.remote_port)+' → '+service.local_host+':'+service.local_port : [p.remote_addr,p.local_addr].filter(Boolean).join(' → ');
+    const target=service ? (protocol==='http'?service.domain:protocol.toUpperCase()+' :'+service.remote_port)+' → '+service.local_host+':'+service.local_port : [p.remote_addr,p.local_addr].filter(Boolean).join(' → ');
     if(target)info.append(node('span','proxy-route',target));
     const state=p.status==='running'?'running':p.status==='start error'?'error':p.status==='closed'?'offline':'pending';
     const badge=node('span','proxy-badge '+state);

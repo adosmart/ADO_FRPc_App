@@ -149,6 +149,35 @@ class ConfigTests(unittest.TestCase):
         del incoming['tls_verify']
         self.assertTrue(module.merge_secrets(incoming, previous)['tls_verify'])
 
+    def test_combined_mode_expands_into_two_proxies_and_preserves_existing_http(self):
+        existing = module.make_config(self.o)['proxies'][0]
+        self.o['services'].append(dict(
+            id='combined', name='local service', enabled=True, proxy_type='tcp_udp',
+            local_host='127.0.0.1', local_port=9000, remote_port=9100))
+        proxies = module.make_config(self.o)['proxies']
+        self.assertEqual(proxies[0], existing)
+        self.assertEqual(proxies[1:], [
+            dict(name='local service-' + protocol, type=protocol, localIP='127.0.0.1',
+                 localPort=9000, remotePort=9100)
+            for protocol in ('tcp', 'udp')
+        ])
+
+    def test_combined_mode_checks_name_and_port_collisions_in_both_orders(self):
+        combo = dict(id='combined', name='combo', enabled=True, proxy_type='tcp_udp',
+                     local_host='127.0.0.1', local_port=9000, remote_port=9100)
+        for protocol in ('tcp', 'udp'):
+            for conflicting_fields, expected in (
+                (dict(name='standalone', remote_port=9100), 'duplicate_remote_port'),
+                (dict(name='combo-' + protocol, remote_port=9200), 'duplicate_name'),
+            ):
+                standalone = dict(combo, id='standalone', proxy_type=protocol, **conflicting_fields)
+                for services in ([combo, standalone], [standalone, combo]):
+                    with self.subTest(protocol=protocol, error=expected, order=services[0]['id']):
+                        with self.assertRaises(module.ValidationError) as raised:
+                            module.make_config(dict(self.o, services=services))
+                        self.assertEqual((raised.exception.code, raised.exception.service_index),
+                                         (expected, 1))
+
     def test_duplicate_ids_rejected(self):
         self.o['services'].append(dict(id='ha', enabled=False))
         with self.assertRaises(ValueError):

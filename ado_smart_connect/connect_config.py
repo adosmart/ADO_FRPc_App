@@ -3,7 +3,7 @@ import copy
 import os
 import re
 
-VERSION = '1.0.8'
+VERSION = '1.0.9'
 
 
 def defaults():
@@ -98,19 +98,24 @@ def make_config(o, ca_override=None):
             if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9 _-]{0,39}', name):
                 raise ValidationError('identifier', 'name')
             kind = s.get('proxy_type', 'http')
-            if kind not in ('http', 'tcp', 'udp'):
+            if kind not in ('http', 'tcp', 'udp', 'tcp_udp'):
                 raise ValidationError('proxy_type', 'proxy_type')
             if kind != 'http':
-                if name in names:
+                rules = ((name, kind),)
+                if kind == 'tcp_udp':
+                    rules = ((name + '-tcp', 'tcp'), (name + '-udp', 'udp'))
+                if name in names or any(proxy_name in names for proxy_name, _ in rules):
                     raise ValidationError('duplicate_name', 'name')
                 remote = port(s.get('remote_port'), 'remote_port')
-                if (kind, remote) in endpoints:
+                if any((protocol, remote) in endpoints for _, protocol in rules):
                     raise ValidationError('duplicate_remote_port', 'remote_port')
-                config['proxies'].append(dict(
-                    name=name, type=kind, localIP=host(s.get('local_host'), '本地地址'),
-                    localPort=port(s.get('local_port'), 'local_port'), remotePort=remote))
+                local = dict(localIP=host(s.get('local_host'), '本地地址'),
+                             localPort=port(s.get('local_port'), 'local_port'), remotePort=remote)
                 names.add(name)
-                endpoints.add((kind, remote))
+                for proxy_name, protocol in rules:
+                    config['proxies'].append(dict(name=proxy_name, type=protocol, **local))
+                    names.add(proxy_name)
+                    endpoints.add((protocol, remote))
                 continue
             domain = required(s.get('domain'), '服务域名').lower()
             if len(domain) > 253 or len(domain.split('.')) < 2 or any(
